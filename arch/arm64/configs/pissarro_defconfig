@@ -639,4 +639,5 @@ CONFIG_NF_TABLES=y               # nftables（新版 docker/发行版会用到�
 CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_TMPFS_XATTR=y
 CONFIG_ROOT=y
-CONFIG_ROOT_KSN=y
+CONFIG_ROOT_KSU=y
+# CONFIG_ROOT_KSN is not set
