@@ -620,3 +620,23 @@ CONFIG_UCLAMP_GROUPS_COUNT=16
 # CONFIG_MTK_TASK_TURBO is not set
 CONFIG_MTK_LM_MODE=y
 CONFIG_MTK_HIGH_FRAME_RATE=y
+
+# Droidspaces support (added for container/namespace use)
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_IPC_NS=y
+CONFIG_DEVTMPFS=y
+CONFIG_USER_NS=y                 # Allow Sandboxing；同时规避 docker 的 "unsafe procfs" 报错
+CONFIG_CFS_BANDWIDTH=y           # --cpus
+CONFIG_CGROUP_PIDS=y             # --pids-limit
+CONFIG_CGROUP_DEVICE=y           # 设备访问 cgroup 限制
+CONFIG_BRIDGE_NETFILTER=y        # NAT 模式走 bridge 时必须
+CONFIG_IP6_NF_NAT=y              # NAT66（否则 NAT 容器只有 IPv4）
+CONFIG_IP6_NF_TARGET_MASQUERADE=y
+CONFIG_MACVLAN=y                 # --net=macvlan
+CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
+CONFIG_NF_TABLES=y               # nftables（新版 docker/发行版会用到）
+CONFIG_TMPFS_POSIX_ACL=y
+CONFIG_TMPFS_XATTR=y
+CONFIG_ROOT=y
+CONFIG_ROOT_KSN=y

@@ -1,0 +1,52 @@
+name: Build Hydrogen Kernel (pissarro, Droidspaces support)
+
+# 用法：
+#   1. 把 droidspaces-pissarro.patch 放到仓库根目录
+#   2. 把本文件放到 .github/workflows/build.yml
+#   3. push 到 fork 的 root/lineage-23.2 分支，或在 Actions 页面点 Run workflow
+#   4. 跑完在 Artifacts 里下载 HydrogenKernel-*.zip
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "droidspaces-build" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+
+    steps:
+      - name: Checkout kernel source (含 KSU / KSU-Next / ReSukiSU 子模块)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc flex bison zip ccache libssl-dev python3 binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu binutils-arm-linux-gnueabi gcc-arm-linux-gnueabi
+
+      - name: Apply Droidspaces patch (defconfig + cgroup prefix)
+        run: |
+          git apply --stat droidspaces-pissarro.patch
+          git apply droidspaces-pissarro.patch
+          git --no-pager diff --stat
+
+      - name: Verify the options actually resolved to y
+        run: |
+          grep -E '^CONFIG_(SYSVIPC|POSIX_MQUEUE|IPC_NS|DEVTMPFS|KSU|KSU_SUSFS)=' \
+            arch/arm64/configs/pissarro_defconfig
+
+      - name: Build kernel and package AnyKernel3 zip
+        run: |
+          chmod +x build.sh
+          ./build.sh pissarro
+
+      - name: Upload flashable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: HydrogenKernel-droidspaces-pissarro
+          path: HydrogenKernel-*.zip
+          if-no-files-found: error
