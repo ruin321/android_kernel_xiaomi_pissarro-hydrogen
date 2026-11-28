@@ -1,19 +1,19 @@
 name: Build Hydrogen Kernel (pissarro, Droidspaces support)
 
-# 用法：
-#   1. 把 droidspaces-pissarro.patch 放到仓库根目录
-#   2. 把本文件放到 .github/workflows/build.yml
-#   3. push 到 fork 的 root/lineage-23.2 分支，或在 Actions 页面点 Run workflow
-#   4. 跑完在 Artifacts 里下载 HydrogenKernel-*.zip
+# 构建 droidspaces-build 分支：root/lineage-23.2 + Droidspaces 内核选项
+# 产物：HydrogenKernel-v2.0-pissarro-<时间>.zip（AnyKernel3，可 sideload 刷入）
 
 on:
   workflow_dispatch:
   push:
     branches: [ "droidspaces-build" ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 240
 
     steps:
@@ -26,18 +26,25 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc flex bison zip ccache libssl-dev python3 binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu binutils-arm-linux-gnueabi gcc-arm-linux-gnueabi
+          sudo apt-get install -y bc flex bison zip ccache libssl-dev \
+            binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu \
+            binutils-arm-linux-gnueabi gcc-arm-linux-gnueabi
 
-      - name: Apply Droidspaces patch (defconfig + cgroup prefix)
+      - name: Apply Droidspaces patch (skip if already applied)
         run: |
-          git apply --stat droidspaces-pissarro.patch
-          git apply droidspaces-pissarro.patch
-          git --no-pager diff --stat
-
-      - name: Verify the options actually resolved to y
-        run: |
+          if grep -q '^CONFIG_SYSVIPC=y' arch/arm64/configs/pissarro_defconfig; then
+            echo "patch already present in this commit, skipping"
+          else
+            git apply droidspaces-pissarro.patch
+          fi
           grep -E '^CONFIG_(SYSVIPC|POSIX_MQUEUE|IPC_NS|DEVTMPFS|KSU|KSU_SUSFS)=' \
             arch/arm64/configs/pissarro_defconfig
+
+      - name: Restore AOSP clang cache
+        uses: actions/cache@v4
+        with:
+          path: ~/toolchains/clang-r563880c
+          key: aosp-clang-r563880c-v1
 
       - name: Build kernel and package AnyKernel3 zip
         run: |
