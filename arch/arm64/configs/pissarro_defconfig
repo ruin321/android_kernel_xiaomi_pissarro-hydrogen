@@ -641,3 +641,7 @@ CONFIG_TMPFS_XATTR=y
 CONFIG_ROOT=y
 CONFIG_ROOT_KSU=y
 # CONFIG_ROOT_KSN is not set
+
+# seccomp（KernelSU 管理器需要，arm64 默认 n，必须显式开）
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
