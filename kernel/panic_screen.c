@@ -23,6 +23,14 @@
 #include <linux/slab.h>
 #include <linux/panic_screen.h>
 
+#if IS_ENABLED(CONFIG_DRM_FBDEV_EMULATION)
+/* 由 drivers/gpu/drm/drm_fb_helper.c 导出：把 fbdev 抢回 CRTC 扫描输出 */
+struct drm_fb_helper;
+extern int drm_fb_helper_panic_restore(struct drm_fb_helper *fb_helper);
+extern void drm_fb_helper_cfb_imageblit(struct fb_info *info,
+					const struct fb_image *image);
+#endif
+
 #define PS_LOG_SIZE	4096
 #define PS_LINE_MAX	160
 
@@ -168,6 +176,17 @@ void panic_screen_show(const char *title)
 	info = ps_get_fb();
 	if (!info)
 		return;
+
+#if IS_ENABLED(CONFIG_DRM_FBDEV_EMULATION)
+	/*
+	 * Android 起来后 SurfaceFlinger 用自己的 fb 扫描输出，fb0 已经不在
+	 * CRTC 上，只画像素是看不见的；这里先把它抢回来（best effort，
+	 * 拿不到锁就跳过，panic 现场不能卡住）。
+	 */
+	if (info->fbops && info->par &&
+	    info->fbops->fb_imageblit == drm_fb_helper_cfb_imageblit)
+		drm_fb_helper_panic_restore((struct drm_fb_helper *)info->par);
+#endif
 	/* 尝试拿 fb 锁，拿不到也照画：panic 现场越简单越好 */
 	if (mutex_trylock(&info->lock)) {
 		ps_paint(info, title);
