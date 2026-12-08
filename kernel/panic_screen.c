@@ -318,6 +318,54 @@ out_unmap:
 	return 0;
 }
 
+
+/* ---- /proc/panic_screen 读：把 fb0 当前内容打成 ASCII，不用眼睛也能查有没有字 ---- */
+
+#define PS_ASCII_MAX	9000
+
+static char ps_ascii_buf[PS_ASCII_MAX];
+
+static int ps_make_ascii(struct fb_info *info)
+{
+	unsigned int cols, rows, x, y, bx, by;
+	u32 fg, bg, px, lum;
+	size_t out = 0;
+	const u8 *base = info->screen_base;
+
+	if (ps_colors(info, &fg, &bg))
+		return -EINVAL;
+
+	cols = info->var.xres / 8;
+	rows = info->var.yres / 16;
+	if (cols > 160)
+		cols = 160;
+	if (rows > 44)
+		rows = 44;
+
+	for (y = 0; y < rows && out < PS_ASCII_MAX - 200; y++) {
+		for (x = 0; x < cols; x++) {
+			u32 sum = 0, n = 0;
+
+			for (by = 0; by < 16; by += 4) {
+				const u32 *line = (const u32 *)(base +
+					info->fix.line_length * (y * 16 + by));
+				for (bx = 0; bx < 8; bx += 2) {
+					px = line[x * 8 + bx];
+					lum = ((px >> 16) & 0xff) +
+					      ((px >> 8) & 0xff) +
+					      (px & 0xff);
+					sum += lum;
+					n++;
+				}
+			}
+			ps_ascii_buf[out++] = (sum / n > 64) ? '#' : '.';
+		}
+		ps_ascii_buf[out++] = '\n';
+	}
+	ps_ascii_buf[out] = '\0';
+	return out;
+}
+
 /* ---- /proc/panic_screen 自检入口 ---- */
 
 static ssize_t ps_proc_write(struct file *file, const char __user *ubuf,
@@ -337,8 +385,33 @@ static ssize_t ps_proc_write(struct file *file, const char __user *ubuf,
 	return count;
 }
 
+static ssize_t ps_proc_read(struct file *file, char __user *ubuf,
+			    size_t count, loff_t *ppos)
+{
+	struct fb_info *info;
+	int len;
+
+	if (*ppos)
+		return 0;
+
+	info = ps_get_fb();
+	if (!info)
+		return -ENODEV;
+
+	len = ps_make_ascii(info);
+	if (len <= 0)
+		return -EIO;
+	if (len > (int)count)
+		len = count;
+	if (copy_to_user(ubuf, ps_ascii_buf, len))
+		return -EFAULT;
+	*ppos += len;
+	return len;
+}
+
 static const struct file_operations ps_fops = {
 	.owner = THIS_MODULE,
+	.read = ps_proc_read,
 	.write = ps_proc_write,
 };
 
