@@ -822,8 +822,18 @@ static int sugov_init(struct cpufreq_policy *policy)
 		goto stop_kthread;
 	}
 
+	/*
+	 * Hydrogen power tuning:
+	 * Keep the ramp-up rate limit as the driver's transition delay so the
+	 * peak responsiveness is untouched, but let the frequency fall back
+	 * much sooner after a burst. On bursty workloads (UI scrolling, typing,
+	 * short app launches) the util drops immediately while the old symmetric
+	 * 1000us/1000us setting still held the CPU at a high OPP for a tick.
+	 * Faster downscaling = shorter time at high OPP = less energy, with no
+	 * reduction of achievable performance under sustained load.
+	 */
 	tunables->up_rate_limit_us = cpufreq_policy_transition_delay_us(policy);
-	tunables->down_rate_limit_us = cpufreq_policy_transition_delay_us(policy);
+	tunables->down_rate_limit_us = 500;
 
 	policy->governor_data = sg_policy;
 	sg_policy->tunables = tunables;
