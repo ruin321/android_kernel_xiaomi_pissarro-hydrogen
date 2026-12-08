@@ -250,6 +250,7 @@ static int ps_replay_ramoops(void)
 {
 	phys_addr_t base;
 	size_t size, i;
+	void __iomem *iomap;
 	const char *map, *start = NULL;
 	int lines = 0;
 	size_t out = 0;
@@ -257,9 +258,10 @@ static int ps_replay_ramoops(void)
 	if (ps_locate_ramoops(&base, &size) || size < 4096)
 		return 0;
 
-	map = ioremap_cache(base, size);
-	if (!map)
+	iomap = ioremap_cache(base, size);
+	if (!iomap)
 		return 0;
+	map = (const char *)iomap;
 
 	/* 优先找 oops 头，找不到就退到 panic 行 */
 	for (i = 0; i + 24 < size; i++)
@@ -310,11 +312,11 @@ static int ps_replay_ramoops(void)
 		lines);
 	panic_screen_show(ps_replay_buf);
 	mdelay(PS_REPLAY_HOLD);
-	iounmap(map);
+	iounmap(iomap);
 	return 1;
 
 out_unmap:
-	iounmap(map);
+	iounmap(iomap);
 	return 0;
 }
 
