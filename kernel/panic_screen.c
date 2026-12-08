@@ -13,6 +13,7 @@
 
 #include <linux/kernel.h>
 #include <linux/irqflags.h>
+#include <linux/delay.h>
 #include <linux/module.h>
 #include <linux/fb.h>
 #include <linux/font.h>
@@ -177,16 +178,13 @@ void panic_screen_show(const char *title)
 	if (!info)
 		return;
 
-#if IS_ENABLED(CONFIG_DRM_FBDEV_EMULATION)
 	/*
-	 * Android 起来后 SurfaceFlinger 用自己的 fb 扫描输出，fb0 已经不在
-	 * CRTC 上，只画像素是看不见的；这里先把它抢回来（best effort，
-	 * 拿不到锁就跳过，panic 现场不能卡住）。
+	 * 注意：这里不做 DRM 接管。实测在 MTK 平台上从任意进程上下文调用
+	 * restore_fbdev_mode_atomic() 会在 mtk_atomic_complete() -> mtk_fb_wait()
+	 * 里空指针崩溃（display 处于 idle/LP 状态时 fence 等不到）。
+	 * 所以只画 fb0：开机早期（SurfaceFlinger 还没接管扫描输出）panic 可见，
+	 * Android 起来以后的 panic 只画进显存，屏幕上看不到。
 	 */
-	if (info->fbops && info->par &&
-	    info->fbops->fb_imageblit == drm_fb_helper_cfb_imageblit)
-		drm_fb_helper_panic_restore((struct drm_fb_helper *)info->par);
-#endif
 	/* 尝试拿 fb 锁，拿不到也照画：panic 现场越简单越好 */
 	if (mutex_trylock(&info->lock)) {
 		ps_paint(info, title);
@@ -224,6 +222,9 @@ static const struct file_operations ps_fops = {
 static int __init panic_screen_init(void)
 {
 	proc_create("panic_screen", 0220, NULL, &ps_fops);
+	/* TEST: 开机阶段画一屏并停 3 秒，验证 fb0 此时是否在扫描输出 */
+	panic_screen_show("boot test: fb0 is scanout");
+	mdelay(3000);
 	pr_info("panic_screen: ready (fb0=%p, log=%d)\n",
 		ps_get_fb(), PS_LOG_SIZE);
 	return 0;
