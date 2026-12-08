@@ -14,6 +14,9 @@
 #include <linux/kernel.h>
 #include <linux/irqflags.h>
 #include <linux/delay.h>
+#include <linux/of.h>
+#include <linux/of_address.h>
+#include <linux/io.h>
 #include <linux/module.h>
 #include <linux/fb.h>
 #include <linux/font.h>
@@ -195,6 +198,126 @@ void panic_screen_show(const char *title)
 }
 EXPORT_SYMBOL(panic_screen_show);
 
+
+/* ---- 上次 panic 回放：直接从 ramoops 里抠原文 ---- */
+
+#define PS_REPLAY_MAX	8192
+#define PS_REPLAY_LINES	44
+#define PS_REPLAY_HOLD	6000	/* 第一屏停留 6 秒，够看清 */
+
+static char ps_replay_buf[PS_REPLAY_MAX];
+
+static int ps_locate_ramoops(phys_addr_t *base, size_t *size)
+{
+	struct device_node *rm, *np = NULL;
+	struct resource res;
+	int ret = -ENODEV;
+
+	rm = of_find_node_by_path("/reserved-memory");
+	if (!rm)
+		return -ENODEV;
+
+	if (of_device_is_compatible(rm, "ramoops")) {
+		np = of_node_get(rm);
+	} else {
+		struct device_node *child;
+
+		for_each_child_of_node(rm, child) {
+			if (of_device_is_compatible(child, "ramoops")) {
+				np = of_node_get(child);
+				of_node_put(child);
+				break;
+			}
+		}
+	}
+	of_node_put(rm);
+
+	if (np && !of_address_to_resource(np, 0, &res)) {
+		*base = res.start;
+		*size = resource_size(&res);
+		ret = 0;
+	}
+	of_node_put(np);
+	return ret;
+}
+
+/*
+ * 在 ramoops 里找到上一次的 oops 原文，取 44 行画到第一屏。
+ * 这个时机 fb0 还挂在 CRTC 上（SurfaceFlinger 没起来），所以看得见，
+ * 而且完全不碰 MTK 的原子提交，没有 #22 那个崩溃风险。
+ */
+static int ps_replay_ramoops(void)
+{
+	phys_addr_t base;
+	size_t size, i;
+	const char *map, *start = NULL;
+	int lines = 0;
+	size_t out = 0;
+
+	if (ps_locate_ramoops(&base, &size) || size < 4096)
+		return 0;
+
+	map = ioremap_cache(base, size);
+	if (!map)
+		return 0;
+
+	/* 优先找 oops 头，找不到就退到 panic 行 */
+	for (i = 0; i + 24 < size; i++)
+		if (!memcmp(map + i, "Unable to handle", 16))
+			start = map + i;
+	if (!start)
+		for (i = 0; i + 24 < size; i++)
+			if (!memcmp(map + i, "Kernel panic - not syncing", 26))
+				start = map + i;
+	if (!start)
+		goto out_unmap;
+
+	/* 回退到该行行首 */
+	while (start > map && start[-1] != '\n')
+        start--;
+
+	while (start < map + size && lines < PS_REPLAY_LINES) {
+		const char *q = start;
+		size_t len = 0;
+		char c;
+
+		while (q < map + size && *q != '\n' && len < 150) {
+			c = *q;
+			if (c >= 32 && c < 127)
+				ps_replay_buf[out++] = c;
+			if (out >= PS_REPLAY_MAX - 2)
+				break;
+			len++;
+			q++;
+		}
+		ps_replay_buf[out++] = '\n';
+		if (out >= PS_REPLAY_MAX - 2)
+			break;
+		/* 到 end trace 就收工，后面全是 wdt 噪声 */
+		if (q > start && !memcmp(start, "---[ end trace", 14))
+			break;
+		while (q < map + size && *q == '\n')
+			q++;
+		start = q;
+		lines++;
+	}
+	ps_replay_buf[out] = '\0';
+
+	if (!out)
+		goto out_unmap;
+
+	pr_info("panic_screen: replaying last oops from ramoops (%d lines)\n",
+		lines);
+	panic_screen_show(ps_replay_buf);
+	mdelay(PS_REPLAY_HOLD);
+	iounmap(map);
+	return 1;
+
+out_unmap:
+	iounmap(map);
+	return 0;
+}
+
 /* ---- /proc/panic_screen 自检入口 ---- */
 
 static ssize_t ps_proc_write(struct file *file, const char __user *ubuf,
@@ -222,9 +345,14 @@ static const struct file_operations ps_fops = {
 static int __init panic_screen_init(void)
 {
 	proc_create("panic_screen", 0220, NULL, &ps_fops);
-	/* TEST: 开机阶段画一屏并停 3 秒，验证 fb0 此时是否在扫描输出 */
-	panic_screen_show("boot test: fb0 is scanout");
-	mdelay(3000);
+	/* 上次启动 panic 过就把 oops 原文画到第一屏（不碰 DRM，零风险） */
+	if (ps_replay_ramoops())
+		pr_info("panic_screen: last oops replayed\n");
+	else {
+		/* 没有可回放的记录时也画一屏，验证 fb0 在开机阶段是否在扫描输出 */
+		panic_screen_show("boot test: fb0 is scanout");
+		mdelay(3000);
+	}
 	pr_info("panic_screen: ready (fb0=%p, log=%d)\n",
 		ps_get_fb(), PS_LOG_SIZE);
 	return 0;
