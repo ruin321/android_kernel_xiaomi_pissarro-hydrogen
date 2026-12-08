@@ -49,7 +49,19 @@ jobs:
       - name: Build kernel and package AnyKernel3 zip
         run: |
           chmod +x build.sh
-          ./build.sh -v ksu pissarro
+          set +e
+          ./build.sh -v ksu pissarro > /tmp/build.log 2>&1
+          rc=$?
+          echo "=== build.sh exit code: $rc ==="
+          tail -c 40000 /tmp/build.log
+          # 失败时把日志推到 ci-logs 分支，方便本机直接读
+          tail -c 40000 /tmp/build.log > ci-build.log
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@local"
+          git add -f ci-build.log
+          git commit -m "ci: build log for run ${GITHUB_RUN_NUMBER}" >/dev/null 2>&1 || true
+          git push -f origin HEAD:ci-logs >/dev/null 2>&1 || true
+          exit $rc
 
       - name: Upload flashable zip
         uses: actions/upload-artifact@v4
