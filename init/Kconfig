@@ -2154,3 +2154,11 @@ config ARCH_HAS_NON_OVERLAPPING_ADDRESS_SPACE
 	bool
 
 source "init/Kconfig.gki"
+
+config PANIC_SCREEN
+	bool "Render kernel panic log on the framebuffer"
+	depends on FB
+	default y
+	help
+	  在 panic/oops 时把内核日志直接画到 fb0 上，复刻经典 Linux
+	  panic 白字黑底画面；平时不接管显示，不影响 Android 显示链路。
