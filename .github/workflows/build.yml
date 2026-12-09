@@ -55,7 +55,8 @@ jobs:
           echo "=== build.sh exit code: $rc ==="
           tail -c 40000 /tmp/build.log
           # 失败时把日志推到 ci-logs 分支，方便本机直接读
-          tail -c 40000 /tmp/build.log > ci-build.log
+          tail -c 400000 /tmp/build.log > ci-build.log
+          grep -nE "error: |Error [0-9]|fatal error|undefined reference" -A12 /tmp/build.log > ci-build-errors.log || true
           git config user.name "ci-bot"
           git config user.email "ci-bot@local"
           git add -f ci-build.log
