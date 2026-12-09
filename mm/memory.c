@@ -84,6 +84,10 @@
 #include <asm/tlbflush.h>
 #include <asm/pgtable.h>
 
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+#include <linux/susfs_def.h>
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
+
 #include "internal.h"
 
 #ifdef CONFIG_SPECULATIVE_PAGE_FAULT
@@ -5088,11 +5092,9 @@ int __access_remote_vm(struct task_struct *tsk, struct mm_struct *mm,
 	int write = gup_flags & FOLL_WRITE;
 
 	down_read(&mm->mmap_sem);
-
 #ifdef CONFIG_KSU_SUSFS_SUS_MAP
 	vma = find_vma(mm, addr);
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
-
 	/* ignore errors, just check how much was successfully transferred */
 	while (len) {
 		int bytes, ret, offset;
@@ -5100,11 +5102,7 @@ int __access_remote_vm(struct task_struct *tsk, struct mm_struct *mm,
 		struct page *page = NULL;
 
 #ifdef CONFIG_KSU_SUSFS_SUS_MAP
-		/* find_vma() returns the first vma with vm_end > addr, which may sit
-		 * in a hole *after* addr; only skip when addr actually falls inside
-		 * a SUS_MAP vma, otherwise we'd wrongly abort an unrelated access. */
-		if (vma && addr >= vma->vm_start && vma->vm_file &&
-			SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
+		if (vma && vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
 			break;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
 

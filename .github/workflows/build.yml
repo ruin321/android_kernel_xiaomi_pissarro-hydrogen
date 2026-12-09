@@ -8,7 +8,7 @@ name: Build kernel (pissarro)
 on:
   workflow_dispatch:
   push:
-    branches: [ "droidspaces-build" ]
+    branches: [ "droidspaces-build", "susfs-240" ]
 
 permissions:
   contents: write
