@@ -55,7 +55,7 @@ void generic_fillattr(struct inode *inode, struct kstat *stat)
 	stat->blksize = i_blocksize(inode);
 	stat->blocks = inode->i_blocks;
 #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
-	susfs_sus_kstat_spoof_generic_fillattr(inode, stat);
+	susfs_sus_kstat_spoof_generic_fillattr(inode, stat, 0);
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
 
 	if (IS_NOATIME(inode))
