@@ -1010,6 +1010,61 @@ static int try_to_run_init_process(const char *init_filename)
 
 static noinline void __init kernel_init_freeable(void);
 
+/*
+ * Rewrite the boot-state tokens of the kernel command line so that the string
+ * /init reads from /proc/cmdline agrees with an attestation that reports a
+ * locked/green device. This only edits the textual copy kept in
+ * saved_command_line; the bootloader already made its decision and nothing
+ * here can change what was or was not verified.
+ *
+ * Each replacement keeps the byte length identical (padding the shorter value
+ * with spaces) so no token shifting can disturb the rest of the line.
+ */
+struct hstl_cmdline_fix {
+	const char *from;
+	const char *to;
+};
+
+static const struct hstl_cmdline_fix hstl_cmdline_fixes[] __initconst = {
+	{ "androidboot.vbmeta.device_state=unlocked",
+	  "androidboot.vbmeta.device_state=locked  " },
+	{ "androidboot.verifiedbootstate=orange",
+	  "androidboot.verifiedbootstate=green " },
+	{ "androidboot.verifiedbootstate=yellow",
+	  "androidboot.verifiedbootstate=green " },
+	{ "androidboot.flash.locked=0",
+	  "androidboot.flash.locked=1" },
+};
+
+static void __init hstl_rewrite_token(char *from, char *to)
+{
+	size_t len = strlen(from);
+	char *p, *end;
+
+	if (!saved_command_line)
+		return;
+
+	for (p = saved_command_line; (p = strstr(p, from)); p += len) {
+		end = p + len;
+		if (p != saved_command_line && *(p - 1) != ' ')
+			continue;
+		if (*end != '\0' && *end != ' ')
+			continue;
+		memcpy(p, to, len);
+		pr_debug("hstl: cmdline token %.*s canonicalised\n",
+			 (int)(len - 1), to);
+	}
+}
+
+static void __init hstl_scrub_cmdline(void)
+{
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(hstl_cmdline_fixes); i++)
+		hstl_rewrite_token((char *)hstl_cmdline_fixes[i].from,
+				   (char *)hstl_cmdline_fixes[i].to);
+}
+
 #if defined(CONFIG_STRICT_KERNEL_RWX) || defined(CONFIG_STRICT_MODULE_RWX)
 bool rodata_enabled __ro_after_init = true;
 static int __init set_debug_rodata(char *str)
@@ -1126,6 +1181,9 @@ static noinline void __init kernel_init_freeable(void)
 	page_ext_init();
 
 	do_basic_setup();
+
+	/* Hydrogen Stealth: canonicalise boot-state tokens before /init runs */
+	hstl_scrub_cmdline();
 
 	/* Open the /dev/console on the rootfs, this should never fail */
 	if (sys_open((const char __user *) "/dev/console", O_RDWR, 0) < 0)
