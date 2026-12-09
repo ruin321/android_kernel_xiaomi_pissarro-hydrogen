@@ -6,7 +6,7 @@ name: Build Hydrogen Kernel (pissarro, KSU + Droidspaces)
 on:
   workflow_dispatch:
   push:
-    branches: [ "droidspaces-build" ]
+    branches: [ "droidspaces-build", "susfs-240" ]
 
 permissions:
   contents: write
