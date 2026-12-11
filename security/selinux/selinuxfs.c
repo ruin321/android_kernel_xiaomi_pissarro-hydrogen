@@ -15,6 +15,7 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/cred.h>
 #include <linux/pagemap.h>
 #include <linux/slab.h>
 #include <linux/vmalloc.h>
@@ -34,6 +35,43 @@
 
 /* selinuxfs pseudo filesystem for exporting the security policy API.
    Based on the proc code and the fs/nfsd/nfsctl.c code. */
+
+#ifdef CONFIG_KSU
+/*
+ * 与原生 parser 对齐的 context 隐藏。
+ *
+ * 只对内核真正会当作 context 去解析的那一段做“等长掩码”：把 type 字段替换成必然
+ * 不存在的名字，剩下的交给原生 security_context_str_to_sid() / string_to_context_struct()
+ * 自己失败。这样 EINVAL 的抛出位置、时机、errno，以及 simple_transaction 对
+ * file->private_data 的状态推进，全部与原生遇到非法 context 时完全一致；
+ * 尾部多余 token 依旧按原生语义被忽略。
+ */
+static void ksu_ctx_mask_type(char *ctx, size_t len)
+{
+	const char *base = ctx;
+	char *p, *type, *end;
+
+	if (!ctx || !len)
+		return;
+	if (current_uid().val < 10000)
+		return;
+
+	p = strnchr(ctx, len, ':');
+	if (!p)
+		return;
+	p = strnchr(p + 1, len - (size_t)(p + 1 - base), ':');
+	if (!p)
+		return;
+
+	type = p + 1;
+	end = strnchr(type, len - (size_t)(type - base), ':');
+	if (!end || end == type)
+		return;
+
+	if ((size_t)(end - type) >= 3 && !strncmp(type, "ksu", 3))
+		memset(type, 'z', (size_t)(end - type));
+}
+#endif /* CONFIG_KSU */
 
 #include "flask.h"
 #include "avc.h"
@@ -616,6 +654,9 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
 	if (length)
 		goto out;
 
+#ifdef CONFIG_KSU
+	ksu_ctx_mask_type(buf, size);
+#endif
 	length = security_context_to_sid(state, buf, size, &sid, GFP_KERNEL);
 	if (length)
 		goto out;
@@ -852,6 +893,11 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
 	if (sscanf(buf, "%s %s %hu", scon, tcon, &tclass) != 3)
 		goto out;
 
+#ifdef CONFIG_KSU
+	ksu_ctx_mask_type(scon, strlen(scon));
+	ksu_ctx_mask_type(tcon, strlen(tcon));
+#endif
+
 	length = security_context_str_to_sid(state, scon, &ssid, GFP_KERNEL);
 	if (length)
 		goto out;
@@ -912,6 +958,11 @@ static ssize_t sel_write_create(struct file *file, char *buf, size_t size)
 	nargs = sscanf(buf, "%s %s %hu %s", scon, tcon, &tclass, namebuf);
 	if (nargs < 3 || nargs > 4)
 		goto out;
+
+#ifdef CONFIG_KSU
+	ksu_ctx_mask_type(scon, strlen(scon));
+	ksu_ctx_mask_type(tcon, strlen(tcon));
+#endif
 	if (nargs == 4) {
 		/*
 		 * If and when the name of new object to be queried contains
@@ -1009,6 +1060,11 @@ static ssize_t sel_write_relabel(struct file *file, char *buf, size_t size)
 	if (sscanf(buf, "%s %s %hu", scon, tcon, &tclass) != 3)
 		goto out;
 
+#ifdef CONFIG_KSU
+	ksu_ctx_mask_type(scon, strlen(scon));
+	ksu_ctx_mask_type(tcon, strlen(tcon));
+#endif
+
 	length = security_context_str_to_sid(state, scon, &ssid, GFP_KERNEL);
 	if (length)
 		goto out;
@@ -1069,6 +1125,10 @@ static ssize_t sel_write_user(struct file *file, char *buf, size_t size)
 	length = -EINVAL;
 	if (sscanf(buf, "%s %s", con, user) != 2)
 		goto out;
+
+#ifdef CONFIG_KSU
+	ksu_ctx_mask_type(con, strlen(con));
+#endif
 
 	length = security_context_str_to_sid(state, con, &sid, GFP_KERNEL);
 	if (length)
@@ -1134,6 +1194,11 @@ static ssize_t sel_write_member(struct file *file, char *buf, size_t size)
 	length = -EINVAL;
 	if (sscanf(buf, "%s %s %hu", scon, tcon, &tclass) != 3)
 		goto out;
+
+#ifdef CONFIG_KSU
+	ksu_ctx_mask_type(scon, strlen(scon));
+	ksu_ctx_mask_type(tcon, strlen(tcon));
+#endif
 
 	length = security_context_str_to_sid(state, scon, &ssid, GFP_KERNEL);
 	if (length)

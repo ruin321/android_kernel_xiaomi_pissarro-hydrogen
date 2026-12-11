@@ -1,0 +1,44 @@
+--- a/kernel/feature/selinux_hide.c
++++ b/kernel/feature/selinux_hide.c
+@@ -80,31 +80,16 @@
+ static ssize_t (*selinux_transaction_write_fn)(struct file *file, const char __user *buf, size_t size, loff_t *pos) __read_mostly = NULL;
+ static __nocfi ssize_t ksu_selinux_transaction_write(struct file *file, const char __user *buf, size_t size, loff_t *pos)
+ {
+-	if (unlikely(!ksu_selinux_hide_enabled))
+-		goto skip_destroy;
+-
+-	if (!ksu_is_seccomp_enabled())
+-		goto skip_destroy;
+-
+-	if (current_uid().val < 10000)
+-		goto skip_destroy;
+-
+-	// two cachelines
+-	char kbuf[128] = { 0 };
+-	size_t len = (size < 127) ? size : 127;
+-
+-	if (copy_from_user_retry(kbuf, buf, len))
+-		goto skip_destroy;
+-
+-	if (!ksu_should_destroy_context(kbuf))
+-		goto skip_destroy;
+-
+-	// or copy_to_user? is it writable? or we vm_mmap? or hunt for writable section on start_stack again?
+-	// NOTE: if this is 'timeable', to equalize, we should call selinux_transaction_write_fn before ret EINVAL
+-	pr_info("selinux_hide: selinux_transaction_write: destroy: %s \n", kbuf);
+-	return -EINVAL;
+-
+-skip_destroy:
++	/*
++	 * 这里不再做任何整段扫描 / 提前返回。
++	 *
++	 * 旧实现把整个写缓冲扫一遍找 ksu，命中就直接 -EINVAL，早于原生解析，
++	 * 于是 simple_transaction_get() 从未被调用：fd 的 transaction 状态不推进，
++	 * 尾部 token 的忽略语义也不复存在 —— 这两个都是可观测的异常。
++	 *
++	 * context 的隐藏已移到 selinuxfs 的原生解析点（等长掩码 type 字段），
++	 * 让原生 parser 自己在原来的位置、以同样的 -EINVAL 失败。
++	 */
+ 	return selinux_transaction_write_fn(file, buf, size, pos);
+ }
+ 

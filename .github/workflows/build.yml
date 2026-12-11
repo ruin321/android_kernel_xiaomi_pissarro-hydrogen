@@ -23,6 +23,16 @@ jobs:
           submodules: recursive
           fetch-depth: 1
 
+      - name: Patch KSU selinux_hide (让 selinuxfs 解析形状与原生一致)
+        run: |
+          P="$GITHUB_WORKSPACE/patches/ksu-selinux-hide-native-shape.patch"
+          if [ -f "$P" ] && [ -d KernelSU/kernel/feature ]; then
+            git -C KernelSU apply --verbose "$P" || { echo "patch failed"; exit 1; }
+            grep -n "transaction_write_fn(file, buf, size, pos)" KernelSU/kernel/feature/selinux_hide.c | head
+          else
+            echo "KernelSU 子模块或补丁缺失，跳过"
+          fi
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
