@@ -645,3 +645,4 @@ CONFIG_ROOT_KSU=y
 # seccomp（KernelSU 管理器需要，arm64 默认 n，必须显式开）
 CONFIG_SECCOMP=y
 CONFIG_SECCOMP_FILTER=y
+# CONFIG_LOCALVERSION_AUTO is not set

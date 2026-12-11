@@ -1,7 +1,6 @@
 #!/bin/bash
 #
-# Hydrogen Kernel build script
-# Brought to you by z3rokwq @ pissarro-development
+# pissarro kernel build script
 #
 
 # Exit immediately if a command exits with a non-zero status.
@@ -10,7 +9,7 @@ set -e
 # Function to display help message
 show_help() {
     cat << EOF
-Build script for Hydrogen Kernel
+Build script for the pissarro kernel
 
 Usage: $0 [OPTIONS] [CODENAME]
 
@@ -19,6 +18,7 @@ OPTIONS:
     -c, --clean              Perform a full clean build (removes out directory)
     -v, --variant <variant>  Select build variant:
                              - vanilla  (Vanilla)
+                             - apatch   (Vanilla + full kallsyms, for APatch/KernelPatch)
                              - ksu      (KernelSU with SuSFS)
                              - ksunext  (KernelSU-Next with SuSFS)
                              - resukisu (ReSukiSU with SuSFS)
@@ -32,8 +32,26 @@ EOF
 }
 
 # Initial Setup
-KERNEL_NAME="Hydrogen"
-KERNEL_VERSION="v2.0"
+KERNEL_NAME="kernel"
+
+# Reported release string. Matches the stock POCO/Redmi build for this device so
+# the running kernel looks like an untouched vendor kernel. Set KERNEL_SPOOF=0
+# to build with the real version string instead.
+KERNEL_SPOOF="${KERNEL_SPOOF:-1}"
+SPOOF_RELEASE="4.14.186-g9fe081073"
+SPOOF_TIMESTAMP="Fri Mar 13 21:18:33 CST 2026"
+SPOOF_USER="builder"
+SPOOF_HOST="pangu-build-component-vendor-535145-rh9t6-l5069-902gx"
+SPOOF_COMPILER="Android (6443078 based on r383902) clang version 11.0.1 (https://android.googlesource.com/toolchain/llvm-project b397f81060ce6d701042b782172ed13bee898b79), LLD 11.0.1 (/buildbot/tmp/tmp6_m7QH b397f81060ce6d701042b782172ed13bee898b79)"
+
+if [ "$KERNEL_SPOOF" = "1" ]; then
+    export SPOOF_KERNEL_RELEASE="$SPOOF_RELEASE"
+    export KBUILD_BUILD_TIMESTAMP="$SPOOF_TIMESTAMP"
+    export KBUILD_BUILD_USER="$SPOOF_USER"
+    export KBUILD_BUILD_HOST="$SPOOF_HOST"
+    export KBUILD_BUILD_COMPILER="$SPOOF_COMPILER"
+    export KBUILD_BUILD_VERSION=1
+fi
 
 CLEAN_BUILD=false
 VARIANT="vanilla"
@@ -79,6 +97,9 @@ case "${VARIANT,,}" in
     vanilla)
         VARIANT_NAME="Vanilla"
         ;;
+    apatch)
+        VARIANT_NAME="KernelPatch / APatch"
+        ;;
     ksu)
         VARIANT_NAME="KernelSU with SuSFS"
         ;;
@@ -90,13 +111,13 @@ case "${VARIANT,,}" in
         ;;
     *)
         echo "Error: Invalid variant '$VARIANT_NAME'!"
-        echo "Supported variants: Vanilla, KernelSU, KernelSU-Next, ReSukiSU"
+        echo "Supported variants: Vanilla, APatch/KernelPatch, KernelSU, KernelSU-Next, ReSukiSU"
         exit 1
         ;;
 esac
 
 DEFCONFIG="${DEVICE}_defconfig"
-ZIPNAME="${KERNEL_NAME}Kernel-${KERNEL_VERSION}-${DEVICE}-${VARIANT}-${DATE}.zip"
+ZIPNAME="${DEVICE}-${VARIANT}-${DATE}.zip"
 
 echo -e "Building for device: $DEVICE"
 echo -e "Building variant: $VARIANT_NAME\n"
@@ -173,6 +194,8 @@ if make -j$(nproc --all) \
 
     # Cloning AnyKernel3
     git clone --depth=1 --branch=hydrogen-4.14.y https://github.com/pissarro-development/anykernel3.git anykernel3/
+    # Neutral installer banner: do not advertise the kernel in recovery output.
+    sed -i 's|^kernel.string=.*|kernel.string=pissarro|' anykernel3/anykernel.sh
 
     # Copying the prebuilts images
     cp prebuilts/dtbo.img anykernel3/

@@ -2,8 +2,14 @@
 VERSION = 4
 PATCHLEVEL = 14
 SUBLEVEL = 357
-EXTRAVERSION = -Hydrogen
+EXTRAVERSION =
 NAME = Petit Gorille
+
+# Reported release string (uname -r / /proc/version / vermagic).
+# Empty means the normal "$(KERNELVERSION)$(setlocalversion)" behaviour.
+# LINUX_VERSION_CODE is intentionally NOT affected: the source keeps its real
+# version for #if guards, only the string the outside world sees is replaced.
+SPOOF_KERNEL_RELEASE ?=
 
 # *DOCUMENTATION*
 # To see a list of typical targets execute "make help"
@@ -1251,7 +1257,7 @@ $(vmlinux-dirs): prepare scripts
 	$(Q)$(MAKE) $(build)=$@
 
 define filechk_kernel.release
-	echo "$(KERNELVERSION)$$($(CONFIG_SHELL) $(srctree)/scripts/setlocalversion $(srctree))"
+	echo "$(if $(SPOOF_KERNEL_RELEASE),$(SPOOF_KERNEL_RELEASE),$(KERNELVERSION)$$($(CONFIG_SHELL) $(srctree)/scripts/setlocalversion $(srctree)))"
 endef
 
 # Store (new) KERNELRELEASE string in include/config/kernel.release
@@ -1903,7 +1909,7 @@ checkstack:
 	$(PERL) $(src)/scripts/checkstack.pl $(CHECKSTACK_ARCH)
 
 kernelrelease:
-	@echo "$(KERNELVERSION)$$($(CONFIG_SHELL) $(srctree)/scripts/setlocalversion $(srctree))"
+	@echo "$(if $(SPOOF_KERNEL_RELEASE),$(SPOOF_KERNEL_RELEASE),$(KERNELVERSION)$$($(CONFIG_SHELL) $(srctree)/scripts/setlocalversion $(srctree)))"
 
 kernelversion:
 	@echo $(KERNELVERSION)

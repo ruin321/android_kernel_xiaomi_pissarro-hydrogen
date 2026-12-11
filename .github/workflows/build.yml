@@ -1,7 +1,9 @@
-name: Build Hydrogen Kernel (pissarro, KSU + Droidspaces)
+name: Build kernel (pissarro)
 
-# 构建 droidspaces-build 分支：root/lineage-23.2 + Droidspaces 内核选项
-# 产物：HydrogenKernel-v2.0-pissarro-ksu-<时间>.zip（AnyKernel3，可 sideload 刷入）
+# Branches: droidspaces-build
+# Output: AnyKernel3 zips, one per root variant, attached to a GitHub release.
+#   <device>-ksu-<time>.zip     KernelSU + SUSFS (droidspaces options included)
+#   <device>-apatch-<time>.zip  plain tree + full kallsyms, for APatch/KernelPatch
 
 on:
   workflow_dispatch:
@@ -14,7 +16,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 240
+    timeout-minutes: 300
 
     steps:
       - name: Checkout kernel source (含 KSU / KSU-Next / ReSukiSU 子模块)
@@ -56,15 +58,14 @@ jobs:
           path: ~/toolchains/clang-r563880c
           key: aosp-clang-r563880c-v1
 
-      - name: Build kernel and package AnyKernel3 zip
+      - name: Build KernelSU variant
         run: |
           chmod +x build.sh
           set +e
-          ./build.sh -v ksu pissarro > /tmp/build.log 2>&1
+          ./build.sh -c -v ksu pissarro > /tmp/build.log 2>&1
           rc=$?
-          echo "=== build.sh exit code: $rc ==="
+          echo "=== build.sh (ksu) exit code: $rc ==="
           tail -c 40000 /tmp/build.log
-          # 失败时把日志推到 ci-logs 分支，方便本机直接读
           tail -c 400000 /tmp/build.log > ci-build.log
           grep -nE "error: |Error [0-9]|fatal error|undefined reference" -A12 /tmp/build.log > ci-build-errors.log || true
           git config user.name "ci-bot"
@@ -74,17 +75,27 @@ jobs:
           git push -f origin HEAD:ci-logs >/dev/null 2>&1 || true
           exit $rc
 
-      - name: Upload flashable zip
+      - name: Build APatch / KernelPatch variant
+        run: |
+          set +e
+          ./build.sh -c -v apatch pissarro > /tmp/build-apatch.log 2>&1
+          rc=$?
+          echo "=== build.sh (apatch) exit code: $rc ==="
+          tail -c 30000 /tmp/build-apatch.log
+          exit $rc
+
+      - name: Upload flashable zips
         uses: actions/upload-artifact@v4
         with:
-          name: HydrogenKernel-ksu-droidspaces-pissarro
-          path: HydrogenKernel-*.zip
+          name: kernel-pissarro
+          path: "*.zip"
           if-no-files-found: error
-      - name: Publish flashable zip as release
+
+      - name: Publish flashable zips as release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "ksu-droidspaces-${GITHUB_RUN_NUMBER}" HydrogenKernel-*.zip \
-            --title "Hydrogen KSU+Droidspaces ${GITHUB_RUN_NUMBER}" \
-            --notes "pissarro (MT6877), KernelSU (backslashxx) + SUSFS + Droidspaces options, AnyKernel3 zip." \
+          gh release create "build-${GITHUB_RUN_NUMBER}" ./*.zip \
+            --title "pissarro kernel ${GITHUB_RUN_NUMBER}" \
+            --notes "pissarro (MT6877). Two zips: ksu = KernelSU + SUSFS; apatch = plain tree with full kallsyms for APatch/KernelPatch. Flash with any AnyKernel3-compatible recovery." \
             --latest=false

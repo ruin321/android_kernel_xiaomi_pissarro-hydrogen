@@ -1020,12 +1020,12 @@ static noinline void __init kernel_init_freeable(void);
  * Each replacement keeps the byte length identical (padding the shorter value
  * with spaces) so no token shifting can disturb the rest of the line.
  */
-struct hstl_cmdline_fix {
+struct early_cmdline_fix {
 	const char *from;
 	const char *to;
 };
 
-static const struct hstl_cmdline_fix hstl_cmdline_fixes[] __initconst = {
+static const struct early_cmdline_fix early_cmdline_fixes[] __initconst = {
 	{ "androidboot.vbmeta.device_state=unlocked",
 	  "androidboot.vbmeta.device_state=locked  " },
 	{ "androidboot.verifiedbootstate=orange",
@@ -1036,7 +1036,7 @@ static const struct hstl_cmdline_fix hstl_cmdline_fixes[] __initconst = {
 	  "androidboot.flash.locked=1" },
 };
 
-static void __init hstl_rewrite_token(char *from, char *to)
+static void __init early_rewrite_token(char *from, char *to)
 {
 	size_t len = strlen(from);
 	char *p, *end;
@@ -1051,18 +1051,18 @@ static void __init hstl_rewrite_token(char *from, char *to)
 		if (*end != '\0' && *end != ' ')
 			continue;
 		memcpy(p, to, len);
-		pr_debug("hstl: cmdline token %.*s canonicalised\n",
+		pr_debug("cmdline: token %.*s canonicalised\n",
 			 (int)(len - 1), to);
 	}
 }
 
-static void __init hstl_scrub_cmdline(void)
+static void __init early_canonicalize_cmdline(void)
 {
 	unsigned int i;
 
-	for (i = 0; i < ARRAY_SIZE(hstl_cmdline_fixes); i++)
-		hstl_rewrite_token((char *)hstl_cmdline_fixes[i].from,
-				   (char *)hstl_cmdline_fixes[i].to);
+	for (i = 0; i < ARRAY_SIZE(early_cmdline_fixes); i++)
+		early_rewrite_token((char *)early_cmdline_fixes[i].from,
+				   (char *)early_cmdline_fixes[i].to);
 }
 
 #if defined(CONFIG_STRICT_KERNEL_RWX) || defined(CONFIG_STRICT_MODULE_RWX)
@@ -1182,8 +1182,8 @@ static noinline void __init kernel_init_freeable(void)
 
 	do_basic_setup();
 
-	/* Hydrogen Stealth: canonicalise boot-state tokens before /init runs */
-	hstl_scrub_cmdline();
+	/* Canonicalise boot-state tokens before /init runs */
+	early_canonicalize_cmdline();
 
 	/* Open the /dev/console on the rootfs, this should never fail */
 	if (sys_open((const char __user *) "/dev/console", O_RDWR, 0) < 0)

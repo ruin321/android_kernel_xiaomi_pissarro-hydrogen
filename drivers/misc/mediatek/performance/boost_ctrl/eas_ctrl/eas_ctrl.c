@@ -1596,7 +1596,7 @@ int eas_ctrl_init(struct proc_dir_entry *parent)
 	perf_sched_stune_task_thresh = -1;
 
 	/*
-	 * Hydrogen power tuning:
+	 * Power tuning:
 	 * Default up/down throttles used to be symmetric 1ms/1ms. The up leg
 	 * defines how quickly we are allowed to raise frequency after a kicker
 	 * (responsiveness), the down leg how long we are forbidden to drop it

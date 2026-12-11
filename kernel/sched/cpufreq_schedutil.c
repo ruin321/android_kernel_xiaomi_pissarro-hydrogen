@@ -823,7 +823,7 @@ static int sugov_init(struct cpufreq_policy *policy)
 	}
 
 	/*
-	 * Hydrogen power tuning:
+	 * Power tuning:
 	 * Keep the ramp-up rate limit as the driver's transition delay so the
 	 * peak responsiveness is untouched, but let the frequency fall back
 	 * much sooner after a burst. On bursty workloads (UI scrolling, typing,
