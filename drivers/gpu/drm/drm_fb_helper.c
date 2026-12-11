@@ -518,28 +518,6 @@ int drm_fb_helper_restore_fbdev_mode_unlocked(struct drm_fb_helper *fb_helper)
 	return ret;
 }
 EXPORT_SYMBOL(drm_fb_helper_restore_fbdev_mode_unlocked);
-/**
- * drm_fb_helper_panic_restore - best effort fbdev takeover from panic context
- *
- * Like drm_fb_helper_restore_fbdev_mode_unlocked() but never blocks on the
- * helper lock: if it is already held we just give up, because in a panic the
- * holder may never release it.
- */
-int drm_fb_helper_panic_restore(struct drm_fb_helper *fb_helper)
-{
-	if (!fb_helper)
-		return -EINVAL;
-
-	if (!mutex_trylock(&fb_helper->lock))
-		return -EBUSY;
-
-	restore_fbdev_mode(fb_helper);
-
-	mutex_unlock(&fb_helper->lock);
-	return 0;
-}
-EXPORT_SYMBOL(drm_fb_helper_panic_restore);
-
 
 static bool drm_fb_helper_is_bound(struct drm_fb_helper *fb_helper)
 {

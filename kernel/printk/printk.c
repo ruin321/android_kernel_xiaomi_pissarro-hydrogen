@@ -26,7 +26,6 @@
 #include <linux/nmi.h>
 #include <linux/module.h>
 #include <linux/moduleparam.h>
-#include <linux/panic_screen.h>
 #include <linux/delay.h>
 #include <linux/smp.h>
 #include <linux/security.h>
@@ -2174,22 +2173,6 @@ asmlinkage int vprintk_emit(int facility, int level,
 
 	boot_delay_msec(level);
 	printk_delay();
-
-#ifdef CONFIG_PANIC_SCREEN
-	/* oops/panic 期间把每条日志抄一份，供 panic 画面显示 */
-	{
-		va_list ps_args;
-		char ps_txt[256];
-		int ps_n;
-
-		va_copy(ps_args, args);
-		ps_n = vsnprintf(ps_txt, sizeof(ps_txt), fmt, ps_args);
-		va_end(ps_args);
-		if (ps_n > 0)
-			panic_screen_capture(ps_txt,
-				min_t(int, ps_n, (int)sizeof(ps_txt) - 1));
-	}
-#endif
 
 	/* This stops the holder of console_sem just where we want him */
 	logbuf_lock_irqsave(flags);

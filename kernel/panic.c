@@ -28,7 +28,6 @@
 #include <linux/console.h>
 #include <linux/bug.h>
 #include <linux/ratelimit.h>
-#include <linux/panic_screen.h>
 #include <linux/sysfs.h>
 #include <trace/events/error_report.h>
 
@@ -313,11 +312,6 @@ void panic(const char *fmt, ...)
 	 */
 	debug_locks_off();
 	console_flush_on_panic();
-
-#ifdef CONFIG_PANIC_SCREEN
-	/* 把经典 Linux panic 画面画到屏幕上 */
-	panic_screen_show(buf);
-#endif
 
 	if (!panic_blink)
 		panic_blink = no_blink;

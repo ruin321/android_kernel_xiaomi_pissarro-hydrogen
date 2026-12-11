@@ -645,7 +645,3 @@ CONFIG_ROOT_KSU=y
 # seccomp（KernelSU 管理器需要，arm64 默认 n，必须显式开）
 CONFIG_SECCOMP=y
 CONFIG_SECCOMP_FILTER=y
-
-# panic 画面直画 fb0（不启用 VT/fbcon，避免抢 Android 显示链路）
-CONFIG_PANIC_SCREEN=y
-CONFIG_FONT_8x16=y
