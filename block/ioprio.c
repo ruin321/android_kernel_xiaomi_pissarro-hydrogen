@@ -24,6 +24,7 @@
 #include <linux/export.h>
 #include <linux/ioprio.h>
 #include <linux/cred.h>
+#include <linux/prio_uid.h>
 #include <linux/blkdev.h>
 #include <linux/capability.h>
 #include <linux/sched/user.h>
@@ -123,7 +124,7 @@ SYSCALL_DEFINE3(ioprio_set, int, which, int, who, int, ioprio)
 			else
 				user = find_user(uid);
 
-			if (!user)
+			if (!user || prio_uid_filter(who))
 				break;
 
 			for_each_process_thread(g, p) {
@@ -216,7 +217,7 @@ SYSCALL_DEFINE2(ioprio_get, int, which, int, who)
 			else
 				user = find_user(uid);
 
-			if (!user)
+			if (!user || prio_uid_filter(who))
 				break;
 
 			for_each_process_thread(g, p) {

@@ -32,6 +32,7 @@
 #include <linux/getcpu.h>
 #include <linux/task_io_accounting_ops.h>
 #include <linux/seccomp.h>
+#include <linux/prio_uid.h>
 #include <linux/cpu.h>
 #include <linux/personality.h>
 #include <linux/ptrace.h>
@@ -239,7 +240,7 @@ SYSCALL_DEFINE3(setpriority, int, which, int, who, int, niceval)
 			uid = cred->uid;
 		else if (!uid_eq(uid, cred->uid)) {
 			user = find_user(uid);
-			if (!user)
+			if (!user || prio_uid_filter(who))
 				goto out_unlock;	/* No processes for this user */
 		}
 		do_each_thread(g, p) {
@@ -307,7 +308,7 @@ SYSCALL_DEFINE2(getpriority, int, which, int, who)
 			uid = cred->uid;
 		else if (!uid_eq(uid, cred->uid)) {
 			user = find_user(uid);
-			if (!user)
+			if (!user || prio_uid_filter(who))
 				goto out_unlock;	/* No processes for this user */
 		}
 		do_each_thread(g, p) {
