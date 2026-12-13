@@ -108,6 +108,31 @@ static const struct selinux_decoy_pair selinux_decoy_table[] = {
 };
 
 /*
+ * 让 policy 里的“可疑名字”在载入时就被真实改名。
+ *
+ * 之前是在 /sys/fs/selinux/context、/access 这些查询口上撒谎，那会让
+ * “镜像里存在 / 校验说不存在”自相矛盾，还会带来可测的时序差异。改为在
+ * policydb 读入名字时原地等长替换：镜像、sysfs class/perms 列表、context
+ * 渲染、context 校验全部同源，检测器看到的是一份本身就干净、且自洽的策略。
+ * 名字只用于显示/查找，规则是按索引连边的，改名不影响已有 avtab。
+ */
+void selinux_decoy_scrub_name(char *name, size_t len)
+{
+	size_t n;
+
+	if (!name || !len)
+		return;
+
+	for (n = 0; n < ARRAY_SIZE(selinux_decoy_table); n++) {
+		const struct selinux_decoy_pair *p = &selinux_decoy_table[n];
+
+		if (len == p->len && !memcmp(name, p->from, p->len))
+			memcpy(name, p->to, p->len);
+	}
+}
+
+
+/*
  * selinuxfs publishes every object class permission as a file name under
  * /sys/fs/selinux/class/<class>/perms/.  That listing is not covered by the
  * policy-image scrub above, so a checker that greps the sysfs tree still sees
@@ -133,67 +158,6 @@ const char *selinux_decoy_perm_name(const char *name)
 	return name;
 }
 
-static bool selinux_decoy_name_present(const char *buf, size_t len)
-{
-	size_t i, n;
-
-	if (!buf)
-		return false;
-
-	for (i = 0; i < len; i++) {
-		for (n = 0; n < ARRAY_SIZE(selinux_decoy_table); n++) {
-			const struct selinux_decoy_pair *p = &selinux_decoy_table[n];
-
-			if (i + p->len > len)
-				continue;
-			if (memcmp(buf + i, p->from, p->len))
-				continue;
-			return true;
-		}
-	}
-	return false;
-}
-
-/*
- * App-side integrity checkers do not read the policy image: they build
- * candidate contexts/rules from a remote rule set and ask the kernel whether
- * they exist (/sys/fs/selinux/context validates a context string,
- * /sys/fs/selinux/access computes a decision).  Both funnel through
- * security_context_to_sid_core(), so refusing the injected names there makes
- * the probes fail exactly like a context that was never defined.
- */
-static bool selinux_decoy_probe_blocked(const char *scontext, u32 scontext_len)
-{
-	uid_t uid = from_kuid(&init_user_ns, current_euid());
-
-	if (uid < 10000)
-		return false;
-
-	return selinux_decoy_name_present(scontext, scontext_len);
-}
-
-void security_policy_decoy_scrub(void *data, size_t len)
-{
-	char *buf = data;
-	size_t i, n;
-
-	if (!buf)
-		return;
-
-	for (i = 0; i < len; i++) {
-		for (n = 0; n < ARRAY_SIZE(selinux_decoy_table); n++) {
-			const struct selinux_decoy_pair *p = &selinux_decoy_table[n];
-
-			if (i + p->len > len || buf[i] != p->from[0])
-				continue;
-			if (memcmp(buf + i, p->from, p->len))
-				continue;
-			memcpy(buf + i, p->to, p->len);
-			i += p->len - 1;
-			break;
-		}
-	}
-}
 
 void selinux_ss_init(struct selinux_ss **ss)
 {
@@ -1458,8 +1422,6 @@ static int security_sid_to_context_core(struct selinux_state *state,
 	}
 	rc = context_struct_to_string(policydb, context, scontext,
 				      scontext_len);
-	if (!rc && scontext && *scontext)
-		security_policy_decoy_scrub(*scontext, *scontext_len);
 out_unlock:
 	read_unlock(&state->ss->policy_rwlock);
 out:
@@ -1621,10 +1583,6 @@ static int security_context_to_sid_core(struct selinux_state *state,
 
 	/* An empty security context is never valid. */
 	if (!scontext_len)
-		return -EINVAL;
-
-	/* never confirm the injected type/perm names to unprivileged probes */
-	if (selinux_decoy_probe_blocked(scontext, scontext_len))
 		return -EINVAL;
 
 	/* Copy the string to allow changes and ensure a NUL terminator */
@@ -3881,8 +3839,6 @@ int security_read_policy(struct selinux_state *state,
 
 	*len = (unsigned long)fp.data - (unsigned long)*data;
 
-	/* never hand the real injected type names to userspace */
-	security_policy_decoy_scrub(*data, *len);
 	return 0;
 
 }

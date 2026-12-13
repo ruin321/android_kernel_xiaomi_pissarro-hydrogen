@@ -233,7 +233,7 @@ int security_read_policy(struct selinux_state *state,
 size_t security_policydb_len(struct selinux_state *state);
 
 /* scrub framework-injected type names out of userspace-visible strings */
-void security_policy_decoy_scrub(void *data, size_t len);
+void selinux_decoy_scrub_name(char *name, size_t len);
 
 int security_policycap_supported(struct selinux_state *state,
 				 unsigned int req_cap);

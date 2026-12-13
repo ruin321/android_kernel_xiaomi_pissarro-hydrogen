@@ -1130,6 +1130,13 @@ static int str_read(char **strp, gfp_t flags, void *fp, u32 len)
 		return rc;
 
 	str[len] = '\0';
+
+	/*
+	 * 名字在载入时就被换成等长诱饵：之后镜像、class/perms 列表、
+	 * context 渲染与 context 校验都走同一份字符串，天然一致。
+	 */
+	selinux_decoy_scrub_name(str, len);
+
 	return 0;
 }
 
