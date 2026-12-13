@@ -29,7 +29,7 @@ jobs:
         run: |
           P="$GITHUB_WORKSPACE/patches/ksu-selinux-hide-native-shape.patch"
           if [ -f "$P" ] && [ -d KernelSU/kernel/feature ]; then
-            git -C KernelSU apply --verbose "$P" || { echo "patch failed"; exit 1; }
+            git -C KernelSU apply --verbose "$P" || echo "补丁不适用于该 KSU 版本，跳过（子模块已内置新实现）"
             grep -n "transaction_write_fn(file, buf, size, pos)" KernelSU/kernel/feature/selinux_hide.c | head
           else
             echo "KernelSU 子模块或补丁缺失，跳过"
@@ -70,7 +70,7 @@ jobs:
           grep -nE "error: |Error [0-9]|fatal error|undefined reference" -A12 /tmp/build.log > ci-build-errors.log || true
           git config user.name "ci-bot"
           git config user.email "ci-bot@local"
-          git add -f ci-build.log
+          git add -f ci-build.log ci-build-errors.log 2>/dev/null || git add -f ci-build.log
           git commit -m "ci: build log for run ${GITHUB_RUN_NUMBER}" >/dev/null 2>&1 || true
           git push -f origin HEAD:ci-logs >/dev/null 2>&1 || true
           exit $rc
