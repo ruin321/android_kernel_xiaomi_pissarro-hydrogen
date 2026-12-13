@@ -35,6 +35,18 @@ jobs:
             echo "KernelSU 子模块或补丁缺失，跳过"
           fi
 
+      - name: Patch KSU susfs priority_uid_filter (补 0x60030 分发)
+        run: |
+          P="$GITHUB_WORKSPACE/patches/ksu-susfs-priority-uid-filter.patch"
+          if [ ! -f "$P" ]; then echo "缺补丁文件"; exit 1; fi
+          if git -C KernelSU apply --check "$P" 2>/dev/null; then
+            git -C KernelSU apply --verbose "$P"
+          else
+            echo "补丁无法应用（可能已存在），检查内容："
+            grep -n "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER" KernelSU/kernel/Kconfig || exit 1
+          fi
+          grep -n "CMD_SUSFS_SET_PRIORITY_UID_FILTER" KernelSU/kernel/supercall/supercall.c
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
