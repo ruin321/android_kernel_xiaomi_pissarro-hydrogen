@@ -103,7 +103,7 @@ struct selinux_decoy_pair {
 
 static const struct selinux_decoy_pair selinux_decoy_table[] = {
 	{ "lsposed_file", "app_data_fil", 12 },
-	{ "execmem",      "exec_map",      8 },
+	{ "execmem",      "execmap",       7 },
 };
 
 void security_policy_decoy_scrub(void *data, size_t len)
