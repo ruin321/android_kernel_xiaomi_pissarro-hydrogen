@@ -137,9 +137,6 @@ struct readdir_callback {
 	struct super_block *sb;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct old_linux_dirent __user * dirent;
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	struct super_block *sb;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	int result;
 };
 
@@ -258,9 +255,6 @@ struct getdents_callback {
 	struct super_block *sb;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct linux_dirent __user * current_dir;
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	struct super_block *sb;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct linux_dirent __user * previous;
 	int count;
 	int error;
@@ -382,9 +376,6 @@ struct getdents_callback64 {
 	struct super_block *sb;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct linux_dirent64 __user * current_dir;
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	struct super_block *sb;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct linux_dirent64 __user * previous;
 	int count;
 	int error;
@@ -522,9 +513,6 @@ struct compat_readdir_callback {
 	struct super_block *sb;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct compat_old_linux_dirent __user *dirent;
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	struct super_block *sb;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	int result;
 };
 
@@ -639,9 +627,6 @@ struct compat_getdents_callback {
 	struct super_block *sb;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct compat_linux_dirent __user *current_dir;
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	struct super_block *sb;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct compat_linux_dirent __user *previous;
 	int count;
 	int error;
