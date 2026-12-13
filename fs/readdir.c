@@ -116,12 +116,6 @@ static int verify_dirent_name(const char *name, int len)
  * case (the low-level handlers don't need to care about this).
  */
 
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-#include <linux/susfs_def.h>
-extern int susfs_get_data_path(struct path *path);
-extern bool susfs_is_inode_sus_path(struct inode *inode);
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-
 #ifdef __ARCH_WANT_OLD_READDIR
 
 struct old_linux_dirent {
@@ -133,10 +127,10 @@ struct old_linux_dirent {
 
 struct readdir_callback {
 	struct dir_context ctx;
+	struct old_linux_dirent __user * dirent;
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct super_block *sb;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	struct old_linux_dirent __user * dirent;
 	int result;
 };
 
@@ -149,19 +143,6 @@ static int fillonedir(struct dir_context *ctx, const char *name, int namlen,
 	unsigned long d_ino;
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct inode *inode;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	{
-		struct inode *susfs_inode = ilookup(buf->sb, ino);
-		if (susfs_inode) {
-			if (susfs_is_inode_sus_path(susfs_inode)) {
-				iput(susfs_inode);
-				return 0;
-			}
-			iput(susfs_inode);
-		}
-	}
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 	if (buf->result)
@@ -213,10 +194,6 @@ SYSCALL_DEFINE3(old_readdir, unsigned int, fd,
 		.ctx.actor = fillonedir,
 		.dirent = dirent
 	};
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	int susfs_path_err = -EINVAL;
-	struct path susfs_path;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 	if (!f.file)
 		return -EBADF;
@@ -229,10 +206,6 @@ SYSCALL_DEFINE3(old_readdir, unsigned int, fd,
 		error = buf.result;
 
 	fdput_pos(f);
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	if (!susfs_path_err)
-		path_put(&susfs_path);
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	return error;
 }
 
@@ -251,10 +224,10 @@ struct linux_dirent {
 
 struct getdents_callback {
 	struct dir_context ctx;
+	struct linux_dirent __user * current_dir;
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct super_block *sb;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	struct linux_dirent __user * current_dir;
 	struct linux_dirent __user * previous;
 	int count;
 	int error;
@@ -337,10 +310,6 @@ SYSCALL_DEFINE3(getdents, unsigned int, fd,
 		.current_dir = dirent
 	};
 	int error;
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	int susfs_path_err = -EINVAL;
-	struct path susfs_path;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 	if (!access_ok(VERIFY_WRITE, dirent, count))
 		return -EFAULT;
@@ -363,19 +332,15 @@ SYSCALL_DEFINE3(getdents, unsigned int, fd,
 			error = count - buf.count;
 	}
 	fdput_pos(f);
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	if (!susfs_path_err)
-		path_put(&susfs_path);
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	return error;
 }
 
 struct getdents_callback64 {
 	struct dir_context ctx;
+	struct linux_dirent64 __user * current_dir;
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct super_block *sb;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	struct linux_dirent64 __user * current_dir;
 	struct linux_dirent64 __user * previous;
 	int count;
 	int error;
@@ -391,19 +356,6 @@ static int filldir64(struct dir_context *ctx, const char *name, int namlen,
 		sizeof(u64));
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct inode *inode;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	{
-		struct inode *susfs_inode = ilookup(buf->sb, ino);
-		if (susfs_inode) {
-			if (susfs_is_inode_sus_path(susfs_inode)) {
-				iput(susfs_inode);
-				return 0;
-			}
-			iput(susfs_inode);
-		}
-	}
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 	buf->error = verify_dirent_name(name, namlen);
@@ -465,10 +417,6 @@ SYSCALL_DEFINE3(getdents64, unsigned int, fd,
 		.current_dir = dirent
 	};
 	int error;
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	int susfs_path_err = -EINVAL;
-	struct path susfs_path;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 	if (!access_ok(VERIFY_WRITE, dirent, count))
 		return -EFAULT;
@@ -492,10 +440,6 @@ SYSCALL_DEFINE3(getdents64, unsigned int, fd,
 			error = count - buf.count;
 	}
 	fdput_pos(f);
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	if (!susfs_path_err)
-		path_put(&susfs_path);
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	return error;
 }
 
@@ -509,10 +453,10 @@ struct compat_old_linux_dirent {
 
 struct compat_readdir_callback {
 	struct dir_context ctx;
+	struct compat_old_linux_dirent __user *dirent;
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct super_block *sb;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	struct compat_old_linux_dirent __user *dirent;
 	int result;
 };
 
@@ -526,19 +470,6 @@ static int compat_fillonedir(struct dir_context *ctx, const char *name,
 	compat_ulong_t d_ino;
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct inode *inode;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	{
-		struct inode *susfs_inode = ilookup(buf->sb, ino);
-		if (susfs_inode) {
-			if (susfs_is_inode_sus_path(susfs_inode)) {
-				iput(susfs_inode);
-				return 0;
-			}
-			iput(susfs_inode);
-		}
-	}
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 	if (buf->result)
@@ -590,10 +521,6 @@ COMPAT_SYSCALL_DEFINE3(old_readdir, unsigned int, fd,
 		.ctx.actor = compat_fillonedir,
 		.dirent = dirent
 	};
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	int susfs_path_err = -EINVAL;
-	struct path susfs_path;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 	if (!f.file)
 		return -EBADF;
@@ -607,10 +534,6 @@ COMPAT_SYSCALL_DEFINE3(old_readdir, unsigned int, fd,
 		error = buf.result;
 
 	fdput_pos(f);
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	if (!susfs_path_err)
-		path_put(&susfs_path);
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	return error;
 }
 
@@ -623,10 +546,10 @@ struct compat_linux_dirent {
 
 struct compat_getdents_callback {
 	struct dir_context ctx;
+	struct compat_linux_dirent __user *current_dir;
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct super_block *sb;
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	struct compat_linux_dirent __user *current_dir;
 	struct compat_linux_dirent __user *previous;
 	int count;
 	int error;
@@ -643,19 +566,6 @@ static int compat_filldir(struct dir_context *ctx, const char *name, int namlen,
 		namlen + 2, sizeof(compat_long_t));
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	struct inode *inode;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
-
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	{
-		struct inode *susfs_inode = ilookup(buf->sb, ino);
-		if (susfs_inode) {
-			if (susfs_is_inode_sus_path(susfs_inode)) {
-				iput(susfs_inode);
-				return 0;
-			}
-			iput(susfs_inode);
-		}
-	}
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 	buf->error = -EINVAL;	/* only used if we fail.. */
@@ -718,10 +628,6 @@ COMPAT_SYSCALL_DEFINE3(getdents, unsigned int, fd,
 		.count = count
 	};
 	int error;
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	int susfs_path_err = -EINVAL;
-	struct path susfs_path;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 
 	if (!access_ok(VERIFY_WRITE, dirent, count))
 		return -EFAULT;
@@ -744,10 +650,6 @@ COMPAT_SYSCALL_DEFINE3(getdents, unsigned int, fd,
 			error = count - buf.count;
 	}
 	fdput_pos(f);
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-	if (!susfs_path_err)
-		path_put(&susfs_path);
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	return error;
 }
 #endif

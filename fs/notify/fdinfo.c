@@ -19,9 +19,6 @@
 
 #include "inotify/inotify.h"
 #include "../fs/mount.h"
-#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-#include <linux/susfs_def.h>
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
 
 #if defined(CONFIG_PROC_FS)
 
@@ -102,9 +99,6 @@ static void inotify_fdinfo(struct seq_file *m, struct fsnotify_mark *mark)
 {
 	struct inotify_inode_mark *inode_mark;
 	struct inode *inode;
-#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-	struct mount *mnt = NULL;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
 
 	if (!(mark->connector->flags & FSNOTIFY_OBJ_TYPE_INODE))
 		return;
