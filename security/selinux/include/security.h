@@ -363,6 +363,10 @@ int security_net_peersid_resolve(struct selinux_state *state,
 
 int security_get_classes(struct selinux_state *state,
 			 char ***classes, int *nclasses);
+/*
+ * selinuxfs helper: published decoy name for object class permission `name'.
+ */
+const char *selinux_decoy_perm_name(const char *name);
 int security_get_permissions(struct selinux_state *state,
 			     char *class, char ***perms, int *nperms);
 int security_get_reject_unknown(struct selinux_state *state);

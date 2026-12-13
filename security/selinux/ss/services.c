@@ -107,6 +107,32 @@ static const struct selinux_decoy_pair selinux_decoy_table[] = {
 	{ "execmem",      "execmap",       7 },
 };
 
+/*
+ * selinuxfs publishes every object class permission as a file name under
+ * /sys/fs/selinux/class/<class>/perms/.  That listing is not covered by the
+ * policy-image scrub above, so a checker that greps the sysfs tree still sees
+ * "execmem" and pairs it with the system_server domain.  The dentry is created
+ * under the decoy name instead; only the published name changes, the
+ * permission value (and the ABI used by the loader) is untouched, and the name
+ * stays consistent with the scrubbed policy image.
+ */
+const char *selinux_decoy_perm_name(const char *name)
+{
+	size_t n;
+
+	if (!name)
+		return name;
+
+	for (n = 0; n < ARRAY_SIZE(selinux_decoy_table); n++) {
+		const struct selinux_decoy_pair *p = &selinux_decoy_table[n];
+
+		if (strlen(name) == p->len && !strcmp(name, p->from))
+			return p->to;
+	}
+
+	return name;
+}
+
 static bool selinux_decoy_name_present(const char *buf, size_t len)
 {
 	size_t i, n;

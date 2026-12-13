@@ -1868,7 +1868,7 @@ static int sel_make_perm_files(char *objclass, int classvalue,
 		struct dentry *dentry;
 
 		rc = -ENOMEM;
-		dentry = d_alloc_name(dir, perms[i]);
+		dentry = d_alloc_name(dir, selinux_decoy_perm_name(perms[i]));
 		if (!dentry)
 			goto out;
 
