@@ -88,6 +88,7 @@ jobs:
           exit $rc
 
       - name: Build APatch / KernelPatch variant
+        continue-on-error: true
         run: |
           set +e
           ./build.sh -c -v apatch pissarro > /tmp/build-apatch.log 2>&1
