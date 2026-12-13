@@ -47,6 +47,7 @@
 #include <linux/errno.h>
 #include <linux/in.h>
 #include <linux/sched.h>
+#include <linux/cred.h>
 #include <linux/audit.h>
 #include <linux/mutex.h>
 #include <linux/flex_array.h>
@@ -105,6 +106,45 @@ static const struct selinux_decoy_pair selinux_decoy_table[] = {
 	{ "lsposed_file", "app_data_fil", 12 },
 	{ "execmem",      "execmap",       7 },
 };
+
+static bool selinux_decoy_name_present(const char *buf, size_t len)
+{
+	size_t i, n;
+
+	if (!buf)
+		return false;
+
+	for (i = 0; i < len; i++) {
+		for (n = 0; n < ARRAY_SIZE(selinux_decoy_table); n++) {
+			const struct selinux_decoy_pair *p = &selinux_decoy_table[n];
+
+			if (i + p->len > len)
+				continue;
+			if (memcmp(buf + i, p->from, p->len))
+				continue;
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+ * App-side integrity checkers do not read the policy image: they build
+ * candidate contexts/rules from a remote rule set and ask the kernel whether
+ * they exist (/sys/fs/selinux/context validates a context string,
+ * /sys/fs/selinux/access computes a decision).  Both funnel through
+ * security_context_to_sid_core(), so refusing the injected names there makes
+ * the probes fail exactly like a context that was never defined.
+ */
+static bool selinux_decoy_probe_blocked(const char *scontext, u32 scontext_len)
+{
+	uid_t uid = from_kuid(&init_user_ns, current_euid());
+
+	if (uid < 10000)
+		return false;
+
+	return selinux_decoy_name_present(scontext, scontext_len);
+}
 
 void security_policy_decoy_scrub(void *data, size_t len)
 {
@@ -1555,6 +1595,10 @@ static int security_context_to_sid_core(struct selinux_state *state,
 
 	/* An empty security context is never valid. */
 	if (!scontext_len)
+		return -EINVAL;
+
+	/* never confirm the injected type/perm names to unprivileged probes */
+	if (selinux_decoy_probe_blocked(scontext, scontext_len))
 		return -EINVAL;
 
 	/* Copy the string to allow changes and ensure a NUL terminator */
