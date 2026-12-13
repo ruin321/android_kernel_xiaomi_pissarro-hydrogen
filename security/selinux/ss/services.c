@@ -81,6 +81,54 @@ const char *selinux_policycap_names[__POLICYDB_CAPABILITY_MAX] = {
 
 static struct selinux_ss selinux_ss;
 
+/*
+ * Userspace-visible name laundering.
+ *
+ * Module-injected policy leaks the name of the framework that injected it:
+ * Zygisk-LSPosed defines the type "lsposed_file" (and labels its payload with
+ * it), and Zygisk-Next grants "execmem" to system_server.  Both are plain
+ * identifiers inside the binary policy - type/perm references are index based,
+ * so replacing them with equal-length decoys neither breaks parsing nor
+ * changes what the policy actually permits.
+ *
+ * The internal policy keeps the real names.  Only the strings the kernel hands
+ * to userspace (the serialised /sys/fs/selinux/policy image, mmap of the same
+ * page, and every rendered SID context) carry the decoys.
+ */
+struct selinux_decoy_pair {
+	const char *from;
+	const char *to;
+	size_t len;
+};
+
+static const struct selinux_decoy_pair selinux_decoy_table[] = {
+	{ "lsposed_file", "app_data_fil", 12 },
+	{ "execmem",      "exec_map",      8 },
+};
+
+void security_policy_decoy_scrub(void *data, size_t len)
+{
+	char *buf = data;
+	size_t i, n;
+
+	if (!buf)
+		return;
+
+	for (i = 0; i < len; i++) {
+		for (n = 0; n < ARRAY_SIZE(selinux_decoy_table); n++) {
+			const struct selinux_decoy_pair *p = &selinux_decoy_table[n];
+
+			if (i + p->len > len || buf[i] != p->from[0])
+				continue;
+			if (memcmp(buf + i, p->from, p->len))
+				continue;
+			memcpy(buf + i, p->to, p->len);
+			i += p->len - 1;
+			break;
+		}
+	}
+}
+
 void selinux_ss_init(struct selinux_ss **ss)
 {
 	rwlock_init(&selinux_ss.policy_rwlock);
@@ -1344,6 +1392,8 @@ static int security_sid_to_context_core(struct selinux_state *state,
 	}
 	rc = context_struct_to_string(policydb, context, scontext,
 				      scontext_len);
+	if (!rc && scontext && *scontext)
+		security_policy_decoy_scrub(*scontext, *scontext_len);
 out_unlock:
 	read_unlock(&state->ss->policy_rwlock);
 out:
@@ -3760,6 +3810,9 @@ int security_read_policy(struct selinux_state *state,
 		return rc;
 
 	*len = (unsigned long)fp.data - (unsigned long)*data;
+
+	/* never hand the real injected type names to userspace */
+	security_policy_decoy_scrub(*data, *len);
 	return 0;
 
 }
