@@ -32,7 +32,6 @@
 #include <linux/getcpu.h>
 #include <linux/task_io_accounting_ops.h>
 #include <linux/seccomp.h>
-#include <linux/prio_uid.h>
 #include <linux/cpu.h>
 #include <linux/personality.h>
 #include <linux/ptrace.h>
@@ -204,7 +203,6 @@ SYSCALL_DEFINE3(setpriority, int, which, int, who, int, niceval)
 	struct user_struct *user;
 	const struct cred *cred = current_cred();
 	int error = -EINVAL;
-	int verdict;
 	struct pid *pgrp;
 	kuid_t uid;
 
@@ -248,11 +246,6 @@ SYSCALL_DEFINE3(setpriority, int, which, int, who, int, niceval)
 			if (cred->uid.val >= 10000 && susfs_is_priority_uid_filtered(uid.val))
 				goto out_unlock;
 #endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
-			verdict = prio_uid_check(who);
-			if (verdict) {
-				error = verdict;
-				goto out_unlock;	/* Hidden uid: refuse to answer */
-			}
 			user = find_user(uid);
 			if (!user)
 				goto out_unlock;	/* No processes for this user */
@@ -284,7 +277,6 @@ SYSCALL_DEFINE2(getpriority, int, which, int, who)
 	struct user_struct *user;
 	const struct cred *cred = current_cred();
 	long niceval, retval = -ESRCH;
-	int verdict;
 	struct pid *pgrp;
 	kuid_t uid;
 
@@ -326,11 +318,6 @@ SYSCALL_DEFINE2(getpriority, int, which, int, who)
 			if (cred->uid.val >= 10000 && susfs_is_priority_uid_filtered(uid.val))
 				goto out_unlock;
 #endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
-			verdict = prio_uid_check(who);
-			if (verdict) {
-				retval = verdict;
-				goto out_unlock;	/* Hidden uid: refuse to answer */
-			}
 			user = find_user(uid);
 			if (!user)
 				goto out_unlock;	/* No processes for this user */

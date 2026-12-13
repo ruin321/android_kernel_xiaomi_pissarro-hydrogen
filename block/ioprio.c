@@ -24,7 +24,6 @@
 #include <linux/export.h>
 #include <linux/ioprio.h>
 #include <linux/cred.h>
-#include <linux/prio_uid.h>
 #include <linux/blkdev.h>
 #include <linux/capability.h>
 #include <linux/sched/user.h>
@@ -75,7 +74,6 @@ SYSCALL_DEFINE3(ioprio_set, int, which, int, who, int, ioprio)
 	struct pid *pgrp;
 	kuid_t uid;
 	int ret;
-	int verdict;
 
 	switch (class) {
 		case IOPRIO_CLASS_RT:
@@ -140,11 +138,6 @@ SYSCALL_DEFINE3(ioprio_set, int, which, int, who, int, ioprio)
 			if (!user)
 				break;
 
-			verdict = prio_uid_check(who);
-			if (verdict) {
-				ret = verdict;
-				goto free_uid;
-			}
 
 			for_each_process_thread(g, p) {
 				if (!uid_eq(task_uid(p), uid) ||
@@ -199,7 +192,6 @@ SYSCALL_DEFINE2(ioprio_get, int, which, int, who)
 	struct pid *pgrp;
 	kuid_t uid;
 	int ret = -ESRCH;
-	int verdict;
 	int tmpio;
 
 	rcu_read_lock();
@@ -248,13 +240,6 @@ SYSCALL_DEFINE2(ioprio_get, int, which, int, who)
 			if (!user)
 				break;
 
-			verdict = prio_uid_check(who);
-			if (verdict) {
-				ret = verdict;
-				if (who)
-					free_uid(user);
-				break;
-			}
 
 			for_each_process_thread(g, p) {
 				if (!uid_eq(task_uid(p), user->uid) ||
