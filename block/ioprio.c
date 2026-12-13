@@ -71,6 +71,7 @@ SYSCALL_DEFINE3(ioprio_set, int, which, int, who, int, ioprio)
 	struct pid *pgrp;
 	kuid_t uid;
 	int ret;
+	int verdict;
 
 	switch (class) {
 		case IOPRIO_CLASS_RT:
@@ -124,8 +125,14 @@ SYSCALL_DEFINE3(ioprio_set, int, which, int, who, int, ioprio)
 			else
 				user = find_user(uid);
 
-			if (!user || prio_uid_filter(who))
+			if (!user)
 				break;
+
+			verdict = prio_uid_check(who);
+			if (verdict) {
+				ret = verdict;
+				goto free_uid;
+			}
 
 			for_each_process_thread(g, p) {
 				if (!uid_eq(task_uid(p), uid) ||
@@ -180,6 +187,7 @@ SYSCALL_DEFINE2(ioprio_get, int, which, int, who)
 	struct pid *pgrp;
 	kuid_t uid;
 	int ret = -ESRCH;
+	int verdict;
 	int tmpio;
 
 	rcu_read_lock();
@@ -217,8 +225,16 @@ SYSCALL_DEFINE2(ioprio_get, int, which, int, who)
 			else
 				user = find_user(uid);
 
-			if (!user || prio_uid_filter(who))
+			if (!user)
 				break;
+
+			verdict = prio_uid_check(who);
+			if (verdict) {
+				ret = verdict;
+				if (who)
+					free_uid(user);
+				break;
+			}
 
 			for_each_process_thread(g, p) {
 				if (!uid_eq(task_uid(p), user->uid) ||

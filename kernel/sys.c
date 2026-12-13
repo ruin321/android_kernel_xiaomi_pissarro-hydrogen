@@ -200,6 +200,7 @@ SYSCALL_DEFINE3(setpriority, int, which, int, who, int, niceval)
 	struct user_struct *user;
 	const struct cred *cred = current_cred();
 	int error = -EINVAL;
+	int verdict;
 	struct pid *pgrp;
 	kuid_t uid;
 
@@ -239,8 +240,13 @@ SYSCALL_DEFINE3(setpriority, int, which, int, who, int, niceval)
 		if (!who)
 			uid = cred->uid;
 		else if (!uid_eq(uid, cred->uid)) {
+			verdict = prio_uid_check(who);
+			if (verdict) {
+				error = verdict;
+				goto out_unlock;	/* Hidden uid: refuse to answer */
+			}
 			user = find_user(uid);
-			if (!user || prio_uid_filter(who))
+			if (!user)
 				goto out_unlock;	/* No processes for this user */
 		}
 		do_each_thread(g, p) {
@@ -270,6 +276,7 @@ SYSCALL_DEFINE2(getpriority, int, which, int, who)
 	struct user_struct *user;
 	const struct cred *cred = current_cred();
 	long niceval, retval = -ESRCH;
+	int verdict;
 	struct pid *pgrp;
 	kuid_t uid;
 
@@ -307,8 +314,13 @@ SYSCALL_DEFINE2(getpriority, int, which, int, who)
 		if (!who)
 			uid = cred->uid;
 		else if (!uid_eq(uid, cred->uid)) {
+			verdict = prio_uid_check(who);
+			if (verdict) {
+				retval = verdict;
+				goto out_unlock;	/* Hidden uid: refuse to answer */
+			}
 			user = find_user(uid);
-			if (!user || prio_uid_filter(who))
+			if (!user)
 				goto out_unlock;	/* No processes for this user */
 		}
 		do_each_thread(g, p) {
