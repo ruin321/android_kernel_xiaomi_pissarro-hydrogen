@@ -100,6 +100,8 @@
 #ifdef CONFIG_HARDWALL
 #include <asm/hardwall.h>
 #endif
+#include <linux/cred.h>
+#include <linux/uid_hide.h>
 #include <trace/events/oom.h>
 #include "internal.h"
 #include "fd.h"
@@ -3329,6 +3331,7 @@ struct dentry *proc_pid_lookup(struct inode *dir, struct dentry * dentry, unsign
 	struct task_struct *task;
 	unsigned tgid;
 	struct pid_namespace *ns;
+	bool uid_hidden;
 
 	tgid = name_to_int(&dentry->d_name);
 	if (tgid == ~0U)
@@ -3339,9 +3342,19 @@ struct dentry *proc_pid_lookup(struct inode *dir, struct dentry * dentry, unsign
 	task = find_task_by_pid_ns(tgid, ns);
 	if (task)
 		get_task_struct(task);
+	if (task)
+		uid_hidden = uid_hide_uid_hidden(task_uid(task));
+	else
+		uid_hidden = false;
 	rcu_read_unlock();
 	if (!task)
 		goto out;
+
+	/* 对 app 侧完全当作没有这个进程 */
+	if (uid_hidden) {
+		put_task_struct(task);
+		goto out;
+	}
 
 	result = proc_pid_instantiate(dir, dentry, task, NULL);
 	put_task_struct(task);
@@ -3423,9 +3436,16 @@ int proc_pid_readdir(struct file *file, struct dir_context *ctx)
 	     iter.tgid += 1, iter = next_tgid(ns, iter)) {
 		char name[PROC_NUMBUF];
 		int len;
+		bool uid_hidden;
 
 		cond_resched();
 		if (!has_pid_permissions(ns, iter.task, HIDEPID_INVISIBLE))
+			continue;
+
+		rcu_read_lock();
+		uid_hidden = uid_hide_uid_hidden(task_uid(iter.task));
+		rcu_read_unlock();
+		if (uid_hidden)
 			continue;
 
 		len = snprintf(name, sizeof(name), "%d", iter.tgid);
