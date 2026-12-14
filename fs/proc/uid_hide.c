@@ -24,7 +24,6 @@
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
 #include <linux/string.h>
-#include <linux/kstrtox.h>
 #include <linux/mutex.h>
 #include <linux/uaccess.h>
 #include <linux/bitmap.h>
@@ -71,7 +70,7 @@ static int uid_hide_show(struct seq_file *m, void *v)
 	seq_printf(m, "enabled %d\n", uid_hide_on ? 1 : 0);
 	seq_puts(m, "uids");
 	for_each_set_bit(uid, uid_hide_map, UID_HIDE_NR) {
-		seq_printf(m, "%s%u", first ? " " : ",", uid);
+		seq_printf(m, "%s%lu", first ? " " : ",", uid);
 		first = false;
 	}
 	seq_putc(m, '\n');
@@ -102,8 +101,6 @@ static ssize_t uid_hide_write(struct file *file, const char __user *ubuf,
 	mutex_lock(&uid_hide_lock);
 	p = buf;
 	while ((tok = strsep(&p, " \t\r\n,")) != NULL) {
-		unsigned long uid;
-
 		if (!*tok)
 			continue;
 
@@ -117,6 +114,8 @@ static ssize_t uid_hide_write(struct file *file, const char __user *ubuf,
 			   (tok[0] >= '0' && tok[0] <= '9')) {
 			bool add = true;
 			char *num = tok;
+			char *end = NULL;
+			unsigned long uid;
 
 			if (tok[0] == '+') {
 				num = tok + 1;
@@ -124,7 +123,8 @@ static ssize_t uid_hide_write(struct file *file, const char __user *ubuf,
 				num = tok + 1;
 				add = false;
 			}
-			if (kstrtoul(num, 10, &uid) ||
+			uid = simple_strtoul(num, &end, 10);
+			if (!*num || (end && *end) ||
 			    uid < UID_HIDE_MIN || uid > UID_HIDE_MAX) {
 				ret = -EINVAL;
 				break;
