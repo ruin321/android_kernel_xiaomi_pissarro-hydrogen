@@ -9,6 +9,7 @@
  *
  * 只对非特权调用者生效：调用者 euid < 10000（root / shell / system_server
  * / zygote 等）时完全不干预，否则 adb、AMS、Zygote 会立刻出问题。
+ * 另外调用者自己的 uid 永远放行，app 内部的 ps 之类的自省不会受影响。
  *
  * 控制接口 /proc/uid_hide（0600，root 可写）：
  *   echo "+10341"           追加一个 uid
@@ -50,6 +51,10 @@ bool uid_hide_uid_hidden(kuid_t uid)
 
 	/* 特权调用者（root、shell、system、zygote…）永远看得见 */
 	if (caller < UID_HIDE_MIN)
+		return false;
+
+	/* 自己看自己永远放行：app 内部的 ps / 进程自省不能瞎 */
+	if (caller == target)
 		return false;
 
 	if (target < UID_HIDE_MIN || target > UID_HIDE_MAX)
