@@ -27,7 +27,7 @@
  *   hide 10262 10341
  *   show 10240
  *
- * cat /proc/uid_hide 会把当前配置按同样语法打出来，可直接改完再写回。
+ * cat /proc/uid_hide 打出来的就是同样语法的完整配置，改完可以直接写回去。
  *
  * 只对非特权调用者生效：调用者 euid < 10000（root / shell / system_server
  * / zygote）完全不干预；调用者自己的 uid 永远放行，app 内部的 ps 不受影响。
@@ -239,35 +239,21 @@ static int uid_hide_show(struct seq_file *m, void *v)
 	cfg = rcu_dereference_protected(uid_hide_cur,
 					lockdep_is_held(&uid_hide_lock));
 
-	seq_printf(m, "enabled %d\n", (cfg && cfg->on) ? 1 : 0);
+	/* 输出本身就是可写回的配置：读出来改一改再 echo 回去即可 */
+	seq_printf(m, "%s\n", (cfg && cfg->on) ? "on" : "off");
 
 	if (cfg) {
-		seq_puts(m, "default");
-		for (i = 0; i < cfg->nr; i++) {
-			r = cfg->rule[i];
-			if ((r >> 16) == 0 && (r & 0xffff))
-				seq_printf(m, " %u", r & 0xffff);
-		}
-		seq_putc(m, '\n');
-
-		seq_puts(m, "hide");
 		for (i = 0; i < cfg->nr; i++) {
 			r = cfg->rule[i];
 			rc = r >> 16;
 			rt = r & 0xffff;
-			if (rc && rt)
-				seq_printf(m, " %u:%u", rc, rt);
+			if (!rc && rt)
+				seq_printf(m, "default %u\n", rt);
+			else if (rc && rt)
+				seq_printf(m, "hide %u %u\n", rc, rt);
+			else if (rc && !rt)
+				seq_printf(m, "show %u\n", rc);
 		}
-		seq_putc(m, '\n');
-
-		seq_puts(m, "show");
-		for (i = 0; i < cfg->nr; i++) {
-			r = cfg->rule[i];
-			rc = r >> 16;
-			if (rc && !(r & 0xffff))
-				seq_printf(m, " %u", rc);
-		}
-		seq_putc(m, '\n');
 	}
 	mutex_unlock(&uid_hide_lock);
 
