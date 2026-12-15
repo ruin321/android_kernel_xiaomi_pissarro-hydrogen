@@ -10,7 +10,7 @@
 
 ## 要求
 
-- 内核带 uid_hide **v2**（`/proc/uid_hide` 存在，且 `cat /proc/uid_hide` 输出里有 `enabled` / `default` / `hide` / `show` 四行）
+- 内核带 uid_hide **v2**（`/proc/uid_hide` 存在，且 `cat /proc/uid_hide` 的第一行是 `on` 或 `off`）
 - KernelSU / Magisk 任一
 
 ## 用法
