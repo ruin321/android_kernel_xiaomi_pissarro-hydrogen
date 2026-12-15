@@ -1,0 +1,13 @@
+64:make[2]: [scripts/Makefile.clean:89: drivers/root/kernelsu-next] Error 2 (ignored)
+65--- ReSukiSU version code: 30701
+66--- ReSukiSU version name: 
+67--- KERNEL_VERSION: 4.14
+68--- KERNEL_TYPE: Non-GKI
+69--- ReSukiSU/compat: current_sid found
+70--- ReSukiSU/compat: selinux_state found
+71--- ReSukiSU/compat: strncpy found
+72--- ReSukiSU/compat: kernel_read found
+73--- ReSukiSU/compat: kernel_write found
+74--- ReSukiSU/compat: path_umount found
+75--- ReSukiSU/compat: selinux_inode found
+76--- ReSukiSU/compat: selinux_cred found
