@@ -33,6 +33,8 @@
 #include "avc.h"
 #include "avc_ss.h"
 #include "classmap.h"
+#include "av_permissions.h"
+#include <linux/module.h>
 
 #define AVC_CACHE_SLOTS			512
 #define AVC_DEF_CACHE_THRESHOLD		512
@@ -801,6 +803,13 @@ static void avc_audit_post_callback(struct audit_buffer *ab, void *a)
 }
 
 /* This is the slow part of avc audit with big stack footprint */
+/* 公版策略里 kernel 对 security:setenforce 的拒绝是 dontaudit 掉的，
+ * 这里让内核自己也不产生这条 AVC，免得日志里出现"本不该有"的记录。
+ * 运行时关：echo 0 > /sys/module/selinux/parameters/avc_drop_setenforce
+ */
+static bool avc_drop_setenforce = true;
+module_param_named(avc_drop_setenforce, avc_drop_setenforce, bool, 0644);
+
 noinline int slow_avc_audit(struct selinux_state *state,
 			    u32 ssid, u32 tsid, u16 tclass,
 			    u32 requested, u32 audited, u32 denied, int result,
@@ -809,6 +818,10 @@ noinline int slow_avc_audit(struct selinux_state *state,
 {
 	struct common_audit_data stack_data;
 	struct selinux_audit_data sad;
+
+	if (unlikely(result && denied) && avc_drop_setenforce &&
+	    tclass == SECCLASS_SECURITY && (requested & SECURITY__SETENFORCE))
+		return 0;
 
 	if (!a) {
 		a = &stack_data;

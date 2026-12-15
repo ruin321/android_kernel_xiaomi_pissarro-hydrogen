@@ -87,6 +87,22 @@ jobs:
           git push -f origin HEAD:ci-logs >/dev/null 2>&1 || true
           exit $rc
 
+      - name: Build ReSukiSU variant
+        continue-on-error: true
+        run: |
+          set +e
+          ./build.sh -c -v resukisu pissarro > /tmp/build-rss.log 2>&1
+          rc=$?
+          echo "=== build.sh (resukisu) exit code: $rc ==="
+          tail -c 30000 /tmp/build-rss.log
+          tail -c 400000 /tmp/build-rss.log > ci-build-rss.log
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@local"
+          git add -f ci-build-rss.log 2>/dev/null || true
+          git commit -m "ci: resukisu build log for run ${GITHUB_RUN_NUMBER}" >/dev/null 2>&1 || true
+          git push -f origin HEAD:ci-logs >/dev/null 2>&1 || true
+          exit $rc
+
       - name: Build APatch / KernelPatch variant
         continue-on-error: true
         run: |

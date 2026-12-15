@@ -32,6 +32,7 @@
 #include <linux/uaccess.h>
 #include <linux/kobject.h>
 #include <linux/ctype.h>
+#include <linux/module.h>
 
 /* selinuxfs pseudo filesystem for exporting the security policy API.
    Based on the proc code and the fs/nfsd/nfsctl.c code. */
@@ -121,6 +122,31 @@ static void selinux_fs_info_free(struct super_block *sb)
 #define SEL_INO_MASK			0x00ffffff
 
 #define TMPBUFLEN	12
+
+/* ---- SELinux 读接口外壳（只影响 euid>=10000 的调用者） ----------------
+ * policy_shadow=1        app 读 /sys/fs/selinux/policy 时不再吐真实策略，
+ *                        改给一条公版规则（dontaudit kernel self ...）
+ * status_policyload      /sys/fs/selinux/status 里的 policyload，-1 表示不改
+ * status_deny_unknown    同上，对应 deny_unknown 字段，-1 表示不改
+ * 运行时改：echo 0 > /sys/module/selinux/parameters/policy_shadow
+ */
+static bool policy_shadow = true;
+module_param_named(policy_shadow, policy_shadow, bool, 0644);
+
+static int status_policyload = -1;
+module_param_named(status_policyload, status_policyload, int, 0644);
+
+static int status_deny_unknown = -1;
+module_param_named(status_deny_unknown, status_deny_unknown, int, 0644);
+
+static const char selinux_shim_policy_text[] =
+	"dontaudit kernel self (security (setenforce))\n";
+
+static inline bool selinux_shim_app_caller(void)
+{
+	return __kuid_val(current_euid()) >= 10000;
+}
+
 static ssize_t sel_read_enforce(struct file *filp, char __user *buf,
 				size_t count, loff_t *ppos)
 {
@@ -238,6 +264,20 @@ static ssize_t sel_read_handle_status(struct file *filp, char __user *buf,
 	struct page    *status = filp->private_data;
 
 	BUG_ON(!status);
+
+	if (selinux_shim_app_caller() &&
+	    (status_policyload >= 0 || status_deny_unknown >= 0)) {
+		struct selinux_kernel_status tmp;
+
+		memcpy(&tmp, page_address(status), sizeof(tmp));
+		if (status_policyload >= 0)
+			tmp.policyload = status_policyload;
+		if (status_deny_unknown >= 0)
+			tmp.deny_unknown = status_deny_unknown;
+
+		return simple_read_from_buffer(buf, count, ppos, &tmp,
+					       sizeof(tmp));
+	}
 
 	return simple_read_from_buffer(buf, count, ppos,
 				       page_address(status),
@@ -390,6 +430,29 @@ static int sel_open_policy(struct inode *inode, struct file *filp)
 
 	mutex_lock(&fsi->mutex);
 
+	/* app 读策略：跳过 READ_POLICY 判定，直接给它一条公版规则 */
+	if (policy_shadow && selinux_shim_app_caller()) {
+		rc = -ENOMEM;
+		plm = kzalloc(sizeof(*plm), GFP_KERNEL);
+		if (!plm)
+			goto err;
+		plm->len = strlen(selinux_shim_policy_text);
+		plm->data = vmalloc(plm->len);
+		if (!plm->data)
+			goto err;
+		memcpy(plm->data, selinux_shim_policy_text, plm->len);
+
+		if (i_size_read(inode) != plm->len) {
+			inode_lock(inode);
+			i_size_write(inode, plm->len);
+			inode_unlock(inode);
+		}
+
+		filp->private_data = plm;
+		mutex_unlock(&fsi->mutex);
+		return 0;
+	}
+
 	rc = avc_has_perm(&selinux_state,
 			  current_sid(), SECINITSID_SECURITY,
 			  SECCLASS_SECURITY, SECURITY__READ_POLICY, NULL);
@@ -455,11 +518,13 @@ static ssize_t sel_read_policy(struct file *filp, char __user *buf,
 
 	mutex_lock(&fsi->mutex);
 
-	ret = avc_has_perm(&selinux_state,
-			   current_sid(), SECINITSID_SECURITY,
-			  SECCLASS_SECURITY, SECURITY__READ_POLICY, NULL);
-	if (ret)
-		goto out;
+	if (!(policy_shadow && selinux_shim_app_caller())) {
+		ret = avc_has_perm(&selinux_state,
+				   current_sid(), SECINITSID_SECURITY,
+				  SECCLASS_SECURITY, SECURITY__READ_POLICY, NULL);
+		if (ret)
+			goto out;
+	}
 
 	ret = simple_read_from_buffer(buf, count, ppos, plm->data, plm->len);
 out:
