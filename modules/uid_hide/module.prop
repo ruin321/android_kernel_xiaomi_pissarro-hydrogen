@@ -1,0 +1,6 @@
+id=hydrogen_uidhide
+name=Hydrogen UID Hide
+version=v2.0
+versionCode=200
+author=ruin321
+description=按「谁看」隐藏进程：全局 default、按 app hide、按 app 豁免 show，开机自动下发到 /proc/uid_hide。

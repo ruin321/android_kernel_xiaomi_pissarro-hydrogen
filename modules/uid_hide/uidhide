@@ -1,0 +1,166 @@
+#!/system/bin/sh
+# Hydrogen UID Hide —— 内核 /proc/uid_hide 的配置入口
+#
+# 用法（su 下执行）：
+#   sh /data/adb/modules/hydrogen_uidhide/uidhide apply        把 config.conf 下发到内核
+#   sh .../uidhide show                                        看内核里现在是什么
+#   sh .../uidhide list                                        把 config.conf 解析成 uid 列表（不写内核）
+#   sh .../uidhide on | off                                    总开关
+#   sh .../uidhide add com.termux                              全局隐藏这个包
+#   sh .../uidhide hide com.chunqiunativecheck com.termux      只让春秋看不到 termux
+#   sh .../uidhide showapp com.safebox.desk                    这个包谁都能看见（豁免）
+#   sh .../uidhide rm com.termux                               从 config.conf 里删掉这个包
+#
+# 规则：精确 hide > 精确 show（豁免）> 全局 default。
+
+MODDIR=${0%/*}
+[ "$MODDIR" = "." ] && MODDIR=$(pwd)
+CONF="$MODDIR/config.conf"
+STATE="$MODDIR/state"
+CTL=/proc/uid_hide
+
+die() { echo "$*" >&2; exit 1; }
+
+uid_of() {
+	pm list packages -U 2>/dev/null \
+		| sed -n "s/^package:$1 uid:\([0-9][0-9]*\)\$/\1/p" \
+		| head -n 1
+}
+
+# 包名 -> uid；纯数字原样返回
+resolve() {
+	case "$1" in
+	'' | *[!0-9]*) uid_of "$1" ;;
+	*) echo "$1" ;;
+	esac
+}
+
+state_read() {
+	if [ "$(cat "$STATE" 2>/dev/null)" = "off" ]; then
+		echo off
+	else
+		echo on
+	fi
+}
+
+build_rules() {
+	[ -f "$CONF" ] || return 0
+	while IFS= read -r line; do
+		case "$line" in
+		'' | \#*) continue ;;
+		esac
+		# shellcheck disable=SC2086
+		set -- $line
+		kw=$1
+		shift
+		case "$kw" in
+		default)
+			for a in "$@"; do
+				u=$(resolve "$a")
+				[ -n "$u" ] && echo "default $u"
+			done
+			;;
+		hide)
+			[ $# -ge 2 ] || continue
+			c=$(resolve "$1")
+			shift
+			[ -z "$c" ] && continue
+			for a in "$@"; do
+				u=$(resolve "$a")
+				[ -n "$u" ] && echo "hide $c $u"
+			done
+			;;
+		show)
+			for a in "$@"; do
+				u=$(resolve "$a")
+				[ -n "$u" ] && echo "show $u"
+			done
+			;;
+		esac
+	done <"$CONF"
+}
+
+cmd_apply() {
+	[ -e "$CTL" ] || die "没有 $CTL：内核还没带 uid_hide v2，先刷对应内核"
+	tmp="$MODDIR/.apply.$$"
+	{ state_read; build_rules; } | sort -u >"$tmp" || die "生成配置失败"
+	if ! cat "$tmp" >"$CTL" 2>/dev/null; then
+		rm -f "$tmp"
+		die "写入 $CTL 失败（内核版本对不上？）"
+	fi
+	rm -f "$tmp"
+	echo "已下发："
+	cat "$CTL"
+}
+
+cmd_list() {
+	{ state_read; build_rules; } | sort -u
+}
+
+# 追加一行（配置文件最后一行没换行时先补一个）
+append_line() {
+	[ -s "$CONF" ] || : >"$CONF"
+	if [ -s "$CONF" ] && [ "$(tail -c 1 "$CONF" | wc -l)" -eq 0 ]; then
+		echo "" >>"$CONF"
+	fi
+	echo "$1" >>"$CONF"
+}
+
+cmd_add() {
+	[ $# -ge 1 ] || die "用法: uidhide add <包名|uid>..."
+	for a in "$@"; do append_line "default $a"; done
+	cmd_apply
+}
+
+cmd_hide() {
+	[ $# -ge 2 ] || die "用法: uidhide hide <看的那个包> <被隐藏的包>..."
+	c=$1
+	shift
+	for a in "$@"; do append_line "hide $c $a"; done
+	cmd_apply
+}
+
+cmd_showapp() {
+	[ $# -ge 1 ] || die "用法: uidhide showapp <包名>..."
+	for a in "$@"; do append_line "show $a"; done
+	cmd_apply
+}
+
+cmd_rm() {
+	[ $# -ge 1 ] || die "用法: uidhide rm <包名>..."
+	tmp="$CONF.tmp"
+	cp "$CONF" "$tmp"
+	for a in "$@"; do
+		awk -v t="$a" '{
+			if ($0 ~ /^[[:space:]]*#/ || NF == 0) { print; next }
+			if ($NF == t) next
+			print
+		}' "$tmp" >"$tmp.2" && mv "$tmp.2" "$tmp"
+	done
+	mv "$tmp" "$CONF"
+	cmd_apply
+}
+
+cmd_state() {
+	echo "$1" >"$STATE"
+	cmd_apply
+}
+
+case "$1" in
+apply) cmd_apply ;;
+show)
+	[ -e "$CTL" ] || die "没有 $CTL：内核没带 uid_hide v2"
+	cat "$CTL"
+	;;
+list) cmd_list ;;
+on) cmd_state on ;;
+off) cmd_state off ;;
+add) shift; cmd_add "$@" ;;
+hide) shift; cmd_hide "$@" ;;
+showapp) shift; cmd_showapp "$@" ;;
+rm) shift; cmd_rm "$@" ;;
+*)
+	sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+	exit 1
+	;;
+esac
